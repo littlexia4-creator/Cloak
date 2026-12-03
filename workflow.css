@@ -1,0 +1,87 @@
+.workflow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 12px;
+}
+
+.workflow-actions .text-button {
+  padding: 5px 0;
+}
+
+.answer-header > div {
+  display: flex;
+  gap: 10px;
+}
+
+/* Compact dark toolbar, with the workspace kept readable below it. */
+body { background: transparent; }
+.toolbar { height: 48px; background: rgba(20, 22, 27, .82); border-color: rgba(255, 255, 255, .24); border-radius: 16px; box-shadow: 0 4px 16px #0003; }
+.drag-handle { color: #a9afb8; }
+.toolbar .action, .toolbar .icon-button { color: #f3f5f7; }
+.toolbar .action { font-size: 14px; font-weight: 600; padding: 0 13px; }
+.toolbar .screenshots-button { margin-left: auto; }
+.toolbar .answer-button { margin-left: 0; }
+@media (max-width: 680px) {
+  .toolbar .action { padding: 0 6px; font-size: 13px; }
+  .toolbar kbd { padding: 4px; font-size: 11px; }
+  .toolbar .separator { margin: 0 4px; }
+}
+.toolbar .action:hover:not(:disabled), .toolbar .icon-button:hover:not(:disabled) { background: #3a3d44; }
+.toolbar:has(#click-through[aria-pressed="true"]) #capture:hover { background: transparent; }
+.toolbar kbd { color: #c2c7cf; background: #35383f; font-size: 12px; }
+.toolbar .separator { background: #4a4e55; }
+.toolbar .click-through-icon { display: block; width: 20px; height: 20px; }
+.toolbar #click-through[aria-pressed="true"] { color: #7dd8ff; background: #28566b; }
+
+/* Both panels share the toolbar's translucent dark surface. */
+.panel {
+  background: rgba(20, 22, 27, .86);
+  border-color: rgba(255, 255, 255, .24);
+  color: #f3f5f7;
+  box-shadow: 0 5px 20px #0004;
+  height: min(700px, max(0px, calc(100vh - 98px)));
+}
+.panel .panel-head { justify-content: flex-end; padding: 4px 10px; border-bottom: 0; }
+.panel .capture-header, .panel .answer-header { color: #b7c0ca; }
+.panel .icon-button { color: #d8dee5; }
+.panel .icon-button:hover { background: rgba(255, 255, 255, .1); }
+.panel-content { color-scheme: dark; scrollbar-color: #6b717a transparent; }
+#panel:has(#workspace:not([hidden])) { position: relative; }
+#panel:has(#workspace:not([hidden])) .panel-head { position: absolute; top: 4px; right: 10px; z-index: 1; padding: 0; }
+#workspace:not([hidden]) { display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding-top: 4px; }
+#workspace:has(#answer-view:not([hidden])) { padding-bottom: 4px; }
+#answer-view:not([hidden]) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+#screenshots-view:not([hidden]) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+#screenshots-view .capture-header { flex: 0 0 auto; }
+#screenshots-view .preview { flex: 1; min-height: 0; height: auto; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+#screenshots-view #image { min-width: 0; min-height: 0; }
+#answer-view .answer-header, #answer-view .workflow-actions { flex: 0 0 auto; }
+#answer-view .answer-header, #screenshots-view .capture-header { min-height: 37px; padding-right: 47px; }
+#answer-view .answer-header { margin-top: 0; }
+#workspace .preview { background: rgba(0, 0, 0, .18); border-color: rgba(255, 255, 255, .22); }
+#workspace .empty { color: #d0d6dd; }
+#workspace .empty span { color: #aeb8c3; }
+#workspace #empty-message { font-size: 13px; color: #d0d6dd; }
+#workspace .text-button { color: #b8d5e8; }
+#workspace .answer { color: #e1e6eb; font-size: 16px; flex: 1; min-height: 0; max-height: none; }
+#settings-panel .setting-row { border-color: rgba(255, 255, 255, .12); }
+#settings-panel .setting-row p, #settings-panel .disclosure { color: #b9c2cb; }
+#settings-panel select { color-scheme: dark; color: #f3f5f7; background: #30343b; border: 1px solid #666c75; border-radius: 6px; padding: 5px 8px; }
+#settings-panel select:focus-visible { outline: 2px solid #6ac8ee; outline-offset: 2px; }
+#settings-panel .pill { color: #d1dbe4; background: #343b44; }
+#settings-panel .click-through-setting { color: #f3f5f7; background: #30343b; border: 1px solid #666c75; border-radius: 6px; padding: 5px 10px; }
+#settings-panel .click-through-setting[aria-pressed="true"] { background: #28566b; border-color: #7dd8ff; }
+#settings-panel .click-through-setting:focus-visible { outline: 2px solid #6ac8ee; outline-offset: 2px; }
+#settings-panel .language-settings-link { width: 100%; border: 0; border-bottom: 1px solid rgba(255, 255, 255, .12); background: transparent; color: #f3f5f7; text-align: left; font: inherit; }
+#settings-panel .language-settings-link span { font-size: 23px; color: #b9c2cb; }
+#settings-panel .language-settings-link:hover { background: rgba(255, 255, 255, .06); }
+.language-settings-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.language-group { margin: 0 0 24px; }
+.language-group > strong { display: block; margin-bottom: 10px; }
+.language-options { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: rgba(255, 255, 255, .08); }
+.language-options button { flex: 1; border: 0; border-radius: 7px; padding: 9px 12px; color: #cbd3dc; background: transparent; font: inherit; }
+.language-options button[aria-pressed="true"] { color: #fff; background: #4a515b; }
+.language-options button:focus-visible, .language-settings-link:focus-visible { outline: 2px solid #6ac8ee; outline-offset: 2px; }
+#message { color: #b2dfbf; }
+#message.error { color: #ffb0a8 !important; }

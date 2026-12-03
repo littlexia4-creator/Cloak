@@ -1,0 +1,23 @@
+{
+  "name": "interview-pocket",
+  "version": "1.0.0",
+  "description": "",
+  "main": "main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prestart": "npm run build",
+    "start": "electron .",
+    "pretest": "npm run build",
+    "test": "node --test tests",
+    "check": "tsc -p tsconfig.json --noEmit && node --check main.js && node --check records.js && node --check preload.js && node --check renderer.js && node --check selection-preload.js && node --check selection.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "typescript": "^5.9.3"
+  },
+  "private": true
+}

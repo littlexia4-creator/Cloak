@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'"><title>Interview Pocket</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="workflow.css"></head>
+<body><main class="app">
+  <header class="toolbar" aria-label="Interview Pocket toolbar">
+    <div id="drag-handle" class="drag-handle" title="Drag to move" aria-label="Drag to move">⠿</div>
+    <button id="capture" class="action"><span id="capture-label">capture</span> <span class="keys"><kbd>Ctrl</kbd><kbd>H</kbd></span></button>
+    <button id="analyze" class="action" disabled><span id="solve-label">Solve</span> <span class="keys"><kbd>Ctrl</kbd><kbd>Enter</kbd></span></button>
+    <button id="show-screenshots" class="action screenshots-button" aria-controls="workspace" aria-expanded="false">Screenshots</button>
+    <button id="toggle-panel" class="action answer-button" aria-controls="workspace" aria-expanded="false"><span id="answer-button-label">Answer</span> <span id="dot" class="dot" hidden></span></button>
+    <div class="separator"></div>
+    <button id="click-through" class="icon-button" title="Click-through (Ctrl+Shift+X)" aria-label="Click-through (Ctrl+Shift+X)" aria-pressed="false" disabled><svg class="click-through-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3.5v13l3.4-3.4 2.8 6.4 2.5-1.1-2.8-6.4h4.8L5 3.5Z"/><path d="M17.5 5.5h2M19 9h2M18 12.5h2"/></svg></button>
+    <button id="hide" class="icon-button" title="Hide window (Ctrl+B)" aria-label="Hide window" disabled>—</button>
+    <button id="settings" class="icon-button gear" title="Settings" aria-label="Settings">⚙</button>
+  </header>
+  <section id="panel" class="panel" hidden>
+    <div class="panel-head"><button id="close-panel" class="icon-button close" title="Close panel" aria-label="Close panel">×</button></div>
+    <div id="workspace" class="panel-content">
+      <div id="screenshots-view">
+      <div class="capture-header"><span id="capture-count">SCREENSHOTS (0/5)</span><div><button id="previous-capture" class="text-button" disabled>Previous</button><span id="capture-position"></span><button id="next-capture" class="text-button" disabled>Next</button><button id="clear" class="text-button" disabled>Delete last</button></div></div>
+      <div class="preview"><div class="empty" id="empty"><span id="empty-message">Your screenshots will appear here.</span><br><span id="empty-help">Press Ctrl+H, then drag or click two corners.</span></div><img id="image" alt="Captured screen" hidden></div>
+      </div>
+      <div id="answer-view" hidden>
+      <div class="answer-header"><span id="answer-heading">ANSWER</span><div><button id="answer-previous" class="text-button">Previous page</button><button id="answer-next" class="text-button">Next page</button><button id="copy" class="text-button" disabled>Copy answer</button></div></div>
+      <div id="answer" class="answer" aria-live="polite"></div>
+      <div class="workflow-actions"><button id="continue-question" class="text-button" disabled>Continue this question (Ctrl+D)</button><button id="retry-save" class="text-button" hidden>Retry saving</button><button id="discard-unsaved" class="text-button" hidden>Discard unsaved record</button><button id="open-records" class="text-button" title="Opens File Explorer, which may be visible during screen sharing">Open records folder</button></div>
+      </div>
+    </div>
+    <div id="settings-panel" class="panel-content" hidden>
+      <div id="settings-main">
+        <div class="setting-row"><div><strong id="programming-label">Programming language</strong><p id="programming-help">Preferred language for code in screenshot answers</p></div><select id="programming-language" aria-label="Programming language"><option value="python3">Python3</option><option value="javascript" selected>JavaScript</option><option value="java">Java</option><option value="typescript">TypeScript</option><option value="cpp">C++</option><option value="c">C</option><option value="csharp">C#</option><option value="golang">Go</option><option value="rust">Rust</option><option value="php">PHP</option><option value="swift">Swift</option><option value="kotlin">Kotlin</option><option value="dart">Dart</option><option value="bash">Bash</option><option value="ruby">Ruby</option><option value="sql">SQL</option><option value="r">R</option><option value="matlab">MATLAB</option><option value="solidity">Solidity</option><option value="cuda">CUDA</option><option value="verilog">Verilog</option><option value="systemverilog">SystemVerilog</option></select></div>
+        <button id="open-language-settings" class="setting-row language-settings-link" type="button" aria-controls="language-settings" aria-expanded="false"><strong id="language-settings-label">Language settings</strong><span aria-hidden="true">›</span></button>
+        <div class="setting-row"><div><strong>DeepSeek</strong><p id="key-status">Checking configuration…</p></div><span class="pill">API</span></div>
+        <div class="setting-row"><div><strong id="capture-mode-label">Screenshot mode</strong><p id="capture-mode-help">Choose an area or the whole display</p></div><select id="capture-mode" aria-label="Screenshot mode"><option id="mode-area" value="area" selected>Area capture</option><option id="mode-full" value="full">Full screen</option></select></div>
+        <div class="setting-row"><div><strong id="display-label">Display</strong><p id="display-help">Select the screen containing the question</p></div><select id="capture-display" aria-label="Capture display"><option value="">Primary display</option></select></div>
+        <div class="setting-row"><div><strong id="click-through-label">Click-through</strong><p id="click-through-help">Use Ctrl+Shift+X to restore mouse interaction</p></div><button id="click-through-setting" class="click-through-setting" type="button" aria-pressed="false" disabled>Enable</button></div>
+        <div class="setting-row"><div><strong id="protection-label">Screen-sharing protection</strong><p id="protection-help">Capture exclusion is enabled. Test with your sharing app before relying on it.</p></div></div>
+        <div class="setting-row"><div><strong id="shortcuts-label">Keyboard shortcuts</strong><p><span id="shortcuts-one">Ctrl+H capture · Ctrl+Enter solve · Ctrl+D continue</span><br><span id="shortcuts-two">Ctrl+B hide/show · Ctrl+L delete last · Ctrl+R reset · Ctrl+Q quit</span><br><span id="shortcuts-three">Ctrl+, / . page · Ctrl+; / ' scroll · Ctrl+arrows move</span><br><span id="shortcuts-four">Ctrl+[ / ] opacity · Ctrl+- / 0 / = zoom</span></p></div></div>
+        <p class="disclosure" id="config-disclosure">The API key is read from config.local.json. Keep this file private.</p>
+      </div>
+      <div id="language-settings" hidden>
+        <div class="language-settings-head"><strong id="language-pane-title">Language settings</strong><button id="close-language-settings" class="icon-button" type="button" aria-label="Back to settings" title="Back to settings">×</button></div>
+        <div class="language-group"><strong id="interface-language-label">Interface language</strong><div class="language-options" role="group" aria-labelledby="interface-language-label"><button id="interface-en" type="button" aria-pressed="true">English</button><button id="interface-zh" type="button" aria-pressed="false">中文</button></div></div>
+        <div class="language-group"><strong id="response-language-label">Response language</strong><div class="language-options" role="group" aria-labelledby="response-language-label"><button id="response-zh" type="button" aria-pressed="false">Chinese</button><button id="response-en" type="button" aria-pressed="true">English</button></div></div>
+      </div>
+    </div>
+    <div id="message" role="status"></div>
+  </section>
+</main><script src="renderer.js"></script></body></html>

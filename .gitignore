@@ -1,0 +1,8 @@
+node_modules/
+/build/
+.env
+config.local.json
+*.log
+/RECONSTRUCTION.md
+/RESEARCH.md
+/research-evidence/

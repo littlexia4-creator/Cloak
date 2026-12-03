@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'"><title>Select an area</title><link rel="stylesheet" href="selection.css"></head>
+<body>
+  <div id="indicator" role="status" aria-live="polite">
+    <svg class="capture-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v12a2 2 0 0 0 2 2h12M3 7h12a2 2 0 0 1 2 2v12"/></svg>
+    <div class="capture-copy">
+      <strong id="indicator-title">Area capture</strong>
+      <span id="step-label">Click the first corner</span>
+      <div class="steps" aria-hidden="true"><span class="step active"></span><span id="step-two" class="step"></span><span id="step-count">1/2</span></div>
+    </div>
+  </div>
+  <script src="selection.js"></script>
+</body></html>

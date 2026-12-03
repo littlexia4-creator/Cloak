@@ -1,0 +1,19 @@
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('pocket', {
+  capture: (mode, displayId, interfaceLanguage) => ipcRenderer.invoke('capture-screen', mode, displayId, interfaceLanguage),
+  listDisplays: () => ipcRenderer.invoke('list-displays'),
+  analyze: input => ipcRenderer.invoke('analyze', input),
+  cancelAnalysis: () => ipcRenderer.invoke('cancel-analysis'),
+  saveRecord: record => ipcRenderer.invoke('save-record', record),
+  openRecords: () => ipcRenderer.invoke('open-records'),
+  hide: () => ipcRenderer.invoke('hide-window'),
+  minimize: () => ipcRenderer.invoke('minimize-window'),
+  shortcutStatus: () => ipcRenderer.invoke('shortcut-status'),
+  clickThroughStatus: () => ipcRenderer.invoke('click-through-status'),
+  toggleClickThrough: () => ipcRenderer.invoke('toggle-click-through'),
+  configStatus: () => ipcRenderer.invoke('config-status'),
+  setExpanded: value => ipcRenderer.invoke('set-expanded', value),
+  onShortcut: callback => ipcRenderer.on('shortcut-action', (_event, action) => callback(action)),
+  onClickThroughChange: callback => ipcRenderer.on('click-through-changed', (_event, enabled) => callback(enabled)),
+  onClickThroughError: callback => ipcRenderer.on('click-through-error', () => callback())
+});
