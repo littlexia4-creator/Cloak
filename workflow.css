@@ -33,6 +33,8 @@ body { background: transparent; }
 .toolbar .separator { background: #4a4e55; }
 .toolbar .click-through-icon { display: block; width: 20px; height: 20px; }
 .toolbar #click-through[aria-pressed="true"] { color: #7dd8ff; background: #28566b; }
+.toolbar #show-voice { position: relative; }
+.toolbar #show-voice[data-recording="true"]::after { content: ''; position: absolute; top: 4px; right: 1px; width: 6px; height: 6px; border-radius: 50%; background: #ff7676; }
 
 /* Both panels share the toolbar's translucent dark surface. */
 .panel {
@@ -52,6 +54,16 @@ body { background: transparent; }
 #workspace:not([hidden]) { display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding-top: 4px; }
 #workspace:has(#answer-view:not([hidden])) { padding-bottom: 4px; }
 #answer-view:not([hidden]) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+#voice-view:not([hidden]) { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 8px; }
+#voice-view .voice-header { display: flex; align-items: center; gap: 18px; min-height: 37px; padding-right: 47px; color: #b7c0ca; font-size: 11px; letter-spacing: 1px; }
+#voice-view .voice-controls, #voice-view .voice-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+#voice-view .voice-controls label { display: inline-flex; align-items: center; gap: 5px; margin: 0; color: #d0d6dd; }
+#voice-view .voice-controls .text-button[aria-pressed="false"] { color: #ec9999; }
+#voice-view .voice-status { min-height: 18px; color: #b7c0ca; font-size: 12px; }
+#voice-view .voice-content { display: flex; gap: 12px; flex: 1; min-height: 0; }
+#voice-view .voice-column { display: flex; flex: 1; flex-direction: column; gap: 6px; min-width: 0; color: #b7c0ca; font-size: 11px; }
+#voice-view .voice-transcript, #voice-view .voice-answer { flex: 1; min-height: 0; min-width: 0; overflow: auto; white-space: pre-wrap; background: rgba(0, 0, 0, .18); border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px; padding: 10px; color: #e1e6eb; font-size: 14px; line-height: 1.5; }
+#voice-view .voice-answer { font-size: 16px; }
 #screenshots-view:not([hidden]) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 #screenshots-view .capture-header { flex: 0 0 auto; }
 #screenshots-view .preview { flex: 1; min-height: 0; height: auto; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }

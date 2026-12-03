@@ -25,6 +25,7 @@ async function createHarness({ sources, unavailableShortcuts = [], failClickThro
   const windows = [];
   const shortcuts = new Map();
   const timerDelays = [];
+  let displayMediaHandler;
   class FakeWindow extends EventEmitter {
     constructor(options) {
       super();
@@ -37,6 +38,8 @@ async function createHarness({ sources, unavailableShortcuts = [], failClickThro
       this.sent = [];
       this.operations = [];
       this.webContents = new EventEmitter();
+      this.webContents.mainFrame = {};
+      this.webContents.session = { setDisplayMediaRequestHandler: handler => { displayMediaHandler = handler; } };
       this.webContents.setWindowOpenHandler = () => {};
       this.webContents.send = (...args) => this.sent.push(args);
       windows.push(this);
@@ -64,7 +67,7 @@ async function createHarness({ sources, unavailableShortcuts = [], failClickThro
   let requestedSources = null;
   const requests = [];
   const fakeFetch = async (url, options) => {
-    requests.push({ url, body: JSON.parse(options.body) });
+    requests.push({ url, body: options.body instanceof FormData ? options.body : JSON.parse(options.body) });
     if (fetchImpl) return fetchImpl(url, options, requests.length);
     return { ok: true, json: async () => ({ choices: [{ message: { content: 'test answer' } }] }) };
   };
@@ -77,13 +80,44 @@ async function createHarness({ sources, unavailableShortcuts = [], failClickThro
   };
   const root = path.resolve(__dirname, '..');
   vm.runInNewContext(fs.readFileSync(path.join(root, 'main.js'), 'utf8'), {
-    require: name => name === 'electron' ? electron : (name === 'fs' ? fakeFs : (name === './records' ? require('../records') : (name === './build/solution-data' ? require('../build/solution-data') : require(name)))),
+    require: name => name === 'electron' ? electron : (name === 'fs' ? fakeFs : (name === './records' ? require('../records') : (name === './build/solution-data' || name === './build/voice-data' ? require(`../${name.slice(2)}`) : require(name)))),
     __dirname: root, setTimeout: (callback, delay) => { timerDelays.push(delay); return setTimeout(callback, 0); },
-    AbortController, AbortSignal, Date: { now }, fetch: fakeFetch, console
+    AbortController, AbortSignal, FormData, Blob, Date: { now }, fetch: fakeFetch, console
   }, { filename: 'main.js' });
   await new Promise(resolve => setImmediate(resolve));
-  return { handlers, windows, ipcMain, cropCalls, displays, requests, shortcuts, timerDelays, requestedSources: () => requestedSources };
+  return { handlers, windows, ipcMain, cropCalls, displays, requests, shortcuts, timerDelays, displayMediaHandler, requestedSources: () => requestedSources };
 }
+
+test('system audio is granted once only to the armed application frame', async () => {
+  const h = await createHarness();
+  const main = h.windows[0];
+  let result;
+  await h.displayMediaHandler({ frame: main.webContents.mainFrame }, value => { result = value; });
+  assert.equal(result, null);
+  assert.throws(() => h.handlers.get('voice-arm-system-audio')({ sender: {} }), /cannot start/i);
+  h.handlers.get('voice-arm-system-audio')({ sender: main.webContents });
+  await h.displayMediaHandler({ frame: {} }, value => { result = value; });
+  assert.equal(result, null);
+  await h.displayMediaHandler({ frame: main.webContents.mainFrame }, value => { result = value; });
+  assert.equal(result.audio, 'loopback');
+  await h.displayMediaHandler({ frame: main.webContents.mainFrame }, value => { result = value; });
+  assert.equal(result, null);
+});
+
+test('voice transcription sends WAV audio and voice answers use the recent conversation', async () => {
+  const h = await createHarness({ fetchImpl: async url => ({ ok: true, json: async () => url.includes('/tools/asr') ? { text: 'hello' } : { choices: [{ message: { content: 'voice answer' } }] } }) });
+  const event = { sender: h.windows[0].webContents };
+  assert.equal(await h.handlers.get('voice-transcribe')(event, { samples: new Float32Array(8000).fill(0.2), sampleRate: 8000 }), 'hello');
+  const audio = h.requests[0].body.get('file');
+  assert.equal(audio.type, 'audio/wav');
+  assert.equal(Buffer.from(await audio.arrayBuffer()).toString('ascii', 0, 4), 'RIFF');
+  const messages = [{ source: 'system', text: 'How does a queue work?', timestamp: 1 }];
+  assert.equal(await h.handlers.get('voice-answer')(event, { messages, programmingLanguage: 'python3', responseLanguage: 'zh', mode: 'code' }), 'voice answer');
+  assert.match(h.requests[1].body.messages[0].content, /Python 3/);
+  assert.match(h.requests[1].body.messages[0].content, /Simplified Chinese/);
+  assert.match(h.requests[1].body.messages[1].content, /Interviewer: How does a queue work/);
+  await assert.rejects(h.handlers.get('voice-transcribe')({ sender: {} }, { samples: new Float32Array(10), sampleRate: 8000 }), /cannot transcribe/i);
+});
 
 test('click-through can be enabled and disabled by the button and global shortcut', async () => {
   const h = await createHarness();

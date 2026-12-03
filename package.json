@@ -9,7 +9,7 @@
     "start": "electron .",
     "pretest": "npm run build",
     "test": "node --test tests",
-    "check": "tsc -p tsconfig.json --noEmit && node --check main.js && node --check records.js && node --check preload.js && node --check renderer.js && node --check selection-preload.js && node --check selection.js"
+    "check": "tsc -p tsconfig.json --noEmit && node --check main.js && node --check records.js && node --check preload.js && node --check renderer.js && node --check voice.js && node --check selection-preload.js && node --check selection.js"
   },
   "keywords": [],
   "author": "",

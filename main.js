@@ -3,6 +3,8 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { saveRecord } = require('./records');
 const { MAX_COMBINED_IMAGE_LENGTH, MAX_PROMPT_LENGTH, isImageList, isSolutionTurn, totalImageLength } = require('./build/solution-data');
+const { voiceConversation, pcmWav } = require('./build/voice-data');
+const languages = { python3: 'Python 3', javascript: 'JavaScript', java: 'Java', typescript: 'TypeScript', cpp: 'C++', c: 'C', csharp: 'C#', golang: 'Go', rust: 'Rust', php: 'PHP', swift: 'Swift', kotlin: 'Kotlin', dart: 'Dart', bash: 'Bash', ruby: 'Ruby', sql: 'SQL', r: 'R', matlab: 'MATLAB', solidity: 'Solidity', cuda: 'CUDA', verilog: 'Verilog', systemverilog: 'SystemVerilog' };
 let window;
 const shortcuts = {};
 let pendingRequest = null;
@@ -11,6 +13,7 @@ let opacity = 1;
 let desiredWindowVisible = true;
 let captureInProgress = false;
 let clickThroughEnabled = false;
+let systemAudioRequestExpires = 0;
 const clickThroughShortcut = 'CommandOrControl+Shift+X';
 const lastShortcutAction = { capture: -Infinity, analyze: -Infinity };
 function sendGuardedShortcut(action) {
@@ -87,11 +90,24 @@ function createWindow() {
 }
 app.whenReady().then(() => {
   createWindow();
+  if (window.webContents.session?.setDisplayMediaRequestHandler) {
+    window.webContents.session.setDisplayMediaRequestHandler(async (request, callback) => {
+      if (!window || window.isDestroyed() || request.frame !== window.webContents.mainFrame || !systemAudioRequestExpires || Date.now() >= systemAudioRequestExpires) return callback(null);
+      systemAudioRequestExpires = 0;
+      try {
+        const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
+        callback(sources.length ? { video: sources[0], audio: 'loopback' } : null);
+      } catch { callback(null); }
+    });
+  }
   for (const [accelerator, handler] of [
     ['CommandOrControl+B', toggleWindow],
     ['CommandOrControl+Shift+Space', toggleWindow],
     [clickThroughShortcut, toggleClickThroughFromShortcut],
     ['CommandOrControl+H', () => sendGuardedShortcut('capture')],
+    ['CommandOrControl+M', () => sendAction('voice-toggle')],
+    ['CommandOrControl+G', () => sendAction('voice-answer')],
+    ['CommandOrControl+J', () => sendAction('voice-code')],
     ['CommandOrControl+Enter', () => sendGuardedShortcut('analyze')],
     ['CommandOrControl+L', () => sendAction('delete')],
     ['CommandOrControl+R', () => sendAction('reset')],
@@ -126,6 +142,51 @@ ipcMain.handle('shortcut-status', () => shortcuts);
 ipcMain.handle('click-through-status', () => clickThroughEnabled);
 ipcMain.handle('toggle-click-through', () => toggleClickThrough());
 ipcMain.handle('config-status', () => Boolean(configKey()));
+ipcMain.handle('voice-arm-system-audio', event => {
+  if (!window || event.sender !== window.webContents) throw new Error('Cannot start system audio capture.');
+  systemAudioRequestExpires = Date.now() + 10000;
+});
+ipcMain.handle('voice-disarm-system-audio', event => {
+  if (window && event.sender === window.webContents) systemAudioRequestExpires = 0;
+});
+ipcMain.handle('voice-transcribe', async (event, { samples, sampleRate } = {}) => {
+  if (!window || event.sender !== window.webContents) throw new Error('Cannot transcribe audio from this window.');
+  const apiKey = configKey();
+  if (!apiKey) throw new Error('Set deepseekApiKey in config.local.json first.');
+  const wav = pcmWav(samples, sampleRate);
+  const form = new FormData();
+  form.append('file', new Blob([wav], { type: 'audio/wav' }), 'voice.wav');
+  const response = await fetch('https://api.deepseek.com/v1/tools/asr', {
+    method: 'POST', headers: { Authorization: `Bearer ${apiKey}` }, body: form, signal: AbortSignal.timeout(60000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(`Voice transcription failed (${response.status}): ${data.error?.message || 'Check your key, balance, and network connection.'}`);
+  if (typeof data.text !== 'string') throw new Error('Voice transcription returned an invalid response.');
+  return data.text.trim();
+});
+ipcMain.handle('voice-answer', async (event, { messages, programmingLanguage = 'javascript', responseLanguage = 'en', mode = 'interview' } = {}) => {
+  if (!window || event.sender !== window.webContents) throw new Error('Cannot request a voice answer from this window.');
+  const apiKey = configKey();
+  if (!apiKey) throw new Error('Set deepseekApiKey in config.local.json first.');
+  if (typeof programmingLanguage !== 'string' || !Object.hasOwn(languages, programmingLanguage)) throw new Error('Select a valid programming language in Settings.');
+  if (!['en', 'zh'].includes(responseLanguage) || !['interview', 'code'].includes(mode)) throw new Error('Invalid voice answer settings.');
+  const conversation = voiceConversation(messages);
+  const task = mode === 'code' ? 'Solve the latest programming question and include runnable code.' : 'Suggest a concise answer to the latest interviewer question.';
+  const response = await fetch('https://api.deepseek.com/chat/completions', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({ model: 'deepseek-flash', thinking: { type: 'disabled' }, max_tokens: 8192, messages: [
+      { role: 'system', content: `You are an interview preparation assistant. ${task} Explain uncertainty and never invent the candidate's experience. Prefer ${languages[programmingLanguage]} for code unless the question requires another language. Write explanations in ${responseLanguage === 'zh' ? 'Simplified Chinese' : 'English'}.` },
+      { role: 'user', content: conversation }
+    ] }), signal: AbortSignal.timeout(120000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(`Voice answer failed (${response.status}): ${data.error?.message || 'Check your key, balance, and network connection.'}`);
+  const choice = data.choices?.[0];
+  if (choice?.finish_reason === 'content_filter' || choice?.message?.refusal) throw new Error('DeepSeek could not answer because the request was filtered.');
+  const content = choice?.message?.content;
+  if (typeof content !== 'string' || !content.trim()) throw new Error('DeepSeek returned no voice answer. Please retry.');
+  return choice.finish_reason === 'length' ? `${content}\n\n[The answer was cut off at the output limit.]` : content;
+});
 const recordsDirectory = () => path.join(app.getPath('userData'), 'solution-records');
 ipcMain.handle('save-record', (_event, record) => saveRecord(recordsDirectory(), record));
 ipcMain.handle('open-records', async () => {
@@ -233,7 +294,6 @@ ipcMain.handle('cancel-analysis', async () => {
 ipcMain.handle('analyze', async (_event, { images, image, prompt, programmingLanguage = 'javascript', responseLanguage = 'en', history = [] }) => {
   const apiKey = configKey();
   if (!apiKey) throw new Error('Set deepseekApiKey in config.local.json first.');
-  const languages = { python3: 'Python 3', javascript: 'JavaScript', java: 'Java', typescript: 'TypeScript', cpp: 'C++', c: 'C', csharp: 'C#', golang: 'Go', rust: 'Rust', php: 'PHP', swift: 'Swift', kotlin: 'Kotlin', dart: 'Dart', bash: 'Bash', ruby: 'Ruby', sql: 'SQL', r: 'R', matlab: 'MATLAB', solidity: 'Solidity', cuda: 'CUDA', verilog: 'Verilog', systemverilog: 'SystemVerilog' };
   if (typeof programmingLanguage !== 'string' || !Object.hasOwn(languages, programmingLanguage)) throw new Error('Select a valid programming language in Settings.');
   if (!['en', 'zh'].includes(responseLanguage)) throw new Error('Select a valid response language in Settings.');
   if (typeof prompt !== 'string' || prompt.length > MAX_PROMPT_LENGTH) throw new Error('The prompt is too long.');

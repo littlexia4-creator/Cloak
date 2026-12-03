@@ -6,5 +6,5 @@
     "noEmitOnError": true,
     "outDir": "build"
   },
-  "include": ["solution-data.ts"]
+  "include": ["solution-data.ts", "voice-data.ts"]
 }

@@ -7,6 +7,7 @@
     <button id="analyze" class="action" disabled><span id="solve-label">Solve</span> <span class="keys"><kbd>Ctrl</kbd><kbd>Enter</kbd></span></button>
     <button id="show-screenshots" class="action screenshots-button" aria-controls="workspace" aria-expanded="false">Screenshots</button>
     <button id="toggle-panel" class="action answer-button" aria-controls="workspace" aria-expanded="false"><span id="answer-button-label">Answer</span> <span id="dot" class="dot" hidden></span></button>
+    <button id="show-voice" class="action" aria-controls="workspace" aria-expanded="false">Voice</button>
     <div class="separator"></div>
     <button id="click-through" class="icon-button" title="Click-through (Ctrl+Shift+X)" aria-label="Click-through (Ctrl+Shift+X)" aria-pressed="false" disabled><svg class="click-through-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3.5v13l3.4-3.4 2.8 6.4 2.5-1.1-2.8-6.4h4.8L5 3.5Z"/><path d="M17.5 5.5h2M19 9h2M18 12.5h2"/></svg></button>
     <button id="hide" class="icon-button" title="Hide window (Ctrl+B)" aria-label="Hide window" disabled>—</button>
@@ -24,6 +25,13 @@
       <div id="answer" class="answer" aria-live="polite"></div>
       <div class="workflow-actions"><button id="continue-question" class="text-button" disabled>Continue this question (Ctrl+D)</button><button id="retry-save" class="text-button" hidden>Retry saving</button><button id="discard-unsaved" class="text-button" hidden>Discard unsaved record</button><button id="open-records" class="text-button" title="Opens File Explorer, which may be visible during screen sharing">Open records folder</button></div>
       </div>
+      <div id="voice-view" hidden>
+        <div class="voice-header"><strong id="voice-title">VOICE</strong><button id="voice-record" class="text-button" type="button">Start voice (Ctrl+M)</button></div>
+        <div class="voice-controls"><button id="voice-mic" class="text-button" type="button" aria-pressed="true">Microphone: on</button><button id="voice-system" class="text-button" type="button" aria-pressed="true">System audio: on</button><label><input id="voice-auto" type="checkbox"> <span id="voice-auto-label">Auto answer</span></label></div>
+        <div id="voice-status" class="voice-status" role="status"></div>
+        <div class="voice-content"><div class="voice-column"><strong id="voice-transcript-label">Conversation</strong><div id="voice-transcript" class="voice-transcript" aria-live="polite"></div></div><div class="voice-column"><strong id="voice-answer-label">Answer</strong><div id="voice-answer" class="voice-answer" aria-live="polite"></div></div></div>
+        <div class="voice-actions"><button id="voice-general" class="text-button" type="button">Answer (Ctrl+G)</button><button id="voice-code" class="text-button" type="button">Code (Ctrl+J)</button><button id="voice-clear" class="text-button" type="button">Clear conversation</button></div>
+      </div>
     </div>
     <div id="settings-panel" class="panel-content" hidden>
       <div id="settings-main">
@@ -34,7 +42,7 @@
         <div class="setting-row"><div><strong id="display-label">Display</strong><p id="display-help">Select the screen containing the question</p></div><select id="capture-display" aria-label="Capture display"><option value="">Primary display</option></select></div>
         <div class="setting-row"><div><strong id="click-through-label">Click-through</strong><p id="click-through-help">Use Ctrl+Shift+X to restore mouse interaction</p></div><button id="click-through-setting" class="click-through-setting" type="button" aria-pressed="false" disabled>Enable</button></div>
         <div class="setting-row"><div><strong id="protection-label">Screen-sharing protection</strong><p id="protection-help">Capture exclusion is enabled. Test with your sharing app before relying on it.</p></div></div>
-        <div class="setting-row"><div><strong id="shortcuts-label">Keyboard shortcuts</strong><p><span id="shortcuts-one">Ctrl+H capture · Ctrl+Enter solve · Ctrl+D continue</span><br><span id="shortcuts-two">Ctrl+B hide/show · Ctrl+L delete last · Ctrl+R reset · Ctrl+Q quit</span><br><span id="shortcuts-three">Ctrl+, / . page · Ctrl+; / ' scroll · Ctrl+arrows move</span><br><span id="shortcuts-four">Ctrl+[ / ] opacity · Ctrl+- / 0 / = zoom</span></p></div></div>
+        <div class="setting-row"><div><strong id="shortcuts-label">Keyboard shortcuts</strong><p><span id="shortcuts-one">Ctrl+H capture · Ctrl+Enter solve · Ctrl+D continue</span><br><span id="shortcuts-two">Ctrl+B hide/show · Ctrl+L delete last · Ctrl+R reset · Ctrl+Q quit</span><br><span id="shortcuts-three">Ctrl+, / . page · Ctrl+; / ' scroll · Ctrl+arrows move</span><br><span id="shortcuts-four">Ctrl+[ / ] opacity · Ctrl+- / 0 / = zoom</span><br><span id="shortcuts-five">Ctrl+M voice · Ctrl+G answer · Ctrl+J code</span></p></div></div>
         <p class="disclosure" id="config-disclosure">The API key is read from config.local.json. Keep this file private.</p>
       </div>
       <div id="language-settings" hidden>
@@ -45,4 +53,4 @@
     </div>
     <div id="message" role="status"></div>
   </section>
-</main><script src="renderer.js"></script></body></html>
+</main><script src="voice.js"></script><script src="renderer.js"></script></body></html>

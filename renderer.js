@@ -20,9 +20,10 @@ let interfaceLanguage = 'en';
 let responseLanguage = 'en';
 let configChecked = false;
 let lastMessage = { text: '', error: false };
+let voiceController = null;
 const uiLabels = {
   en: {
-    'capture-label': 'capture', 'show-screenshots': 'Screenshots', 'answer-button-label': 'Answer',
+    'capture-label': 'capture', 'show-screenshots': 'Screenshots', 'answer-button-label': 'Answer', 'show-voice': 'Voice',
     'previous-capture': 'Previous', 'next-capture': 'Next', 'clear': 'Delete last',
     'empty-message': 'Your screenshots will appear here.', 'empty-help': 'Press Ctrl+H, then drag or click two corners.',
     'answer-heading': 'ANSWER', 'answer-previous': 'Previous page', 'answer-next': 'Next page', 'copy': 'Copy answer',
@@ -32,11 +33,11 @@ const uiLabels = {
     'capture-mode-label': 'Screenshot mode', 'capture-mode-help': 'Choose an area or the whole display', 'mode-area': 'Area capture', 'mode-full': 'Full screen',
     'display-label': 'Display', 'display-help': 'Select the screen containing the question', 'click-through-label': 'Click-through', 'click-through-help': 'Use Ctrl+Shift+X to restore mouse interaction', 'protection-label': 'Screen-sharing protection', 'protection-help': 'Capture exclusion is enabled. Test with your sharing app before relying on it.',
     'shortcuts-label': 'Keyboard shortcuts', 'shortcuts-one': 'Ctrl+H capture · Ctrl+Enter solve · Ctrl+D continue', 'shortcuts-two': 'Ctrl+B hide/show · Ctrl+L delete last · Ctrl+R reset · Ctrl+Q quit',
-    'shortcuts-three': "Ctrl+, / . page · Ctrl+; / ' scroll · Ctrl+arrows move", 'shortcuts-four': 'Ctrl+[ / ] opacity · Ctrl+- / 0 / = zoom',
+    'shortcuts-three': "Ctrl+, / . page · Ctrl+; / ' scroll · Ctrl+arrows move", 'shortcuts-four': 'Ctrl+[ / ] opacity · Ctrl+- / 0 / = zoom', 'shortcuts-five': 'Ctrl+M voice · Ctrl+G answer · Ctrl+J code',
     'config-disclosure': 'The API key is read from config.local.json. Keep this file private.', 'response-zh': 'Chinese', 'response-en': 'English'
   },
   zh: {
-    'capture-label': '截图', 'show-screenshots': '截图列表', 'answer-button-label': '答案',
+    'capture-label': '截图', 'show-screenshots': '截图列表', 'answer-button-label': '答案', 'show-voice': '语音',
     'previous-capture': '上一张', 'next-capture': '下一张', 'clear': '删除最后一张',
     'empty-message': '截图将显示在这里。', 'empty-help': '按 Ctrl+H，然后拖动或点击两个角。',
     'answer-heading': '答案', 'answer-previous': '上一页', 'answer-next': '下一页', 'copy': '复制答案',
@@ -46,7 +47,7 @@ const uiLabels = {
     'capture-mode-label': '截图模式', 'capture-mode-help': '选择区域截图或全屏截图', 'mode-area': '区域截图', 'mode-full': '全屏截图',
     'display-label': '显示器', 'display-help': '选择显示题目的屏幕', 'click-through-label': '鼠标穿透', 'click-through-help': '按 Ctrl+Shift+X 恢复鼠标操作', 'protection-label': '屏幕共享保护', 'protection-help': '已请求排除窗口。请先在共享应用中测试。',
     'shortcuts-label': '键盘快捷键', 'shortcuts-one': 'Ctrl+H 截图 · Ctrl+Enter 解答 · Ctrl+D 继续', 'shortcuts-two': 'Ctrl+B 显示/隐藏 · Ctrl+L 删除 · Ctrl+R 重置 · Ctrl+Q 退出',
-    'shortcuts-three': "Ctrl+, / . 翻页 · Ctrl+; / ' 滚动 · Ctrl+方向键 移动", 'shortcuts-four': 'Ctrl+[ / ] 透明度 · Ctrl+- / 0 / = 缩放',
+    'shortcuts-three': "Ctrl+, / . 翻页 · Ctrl+; / ' 滚动 · Ctrl+方向键 移动", 'shortcuts-four': 'Ctrl+[ / ] 透明度 · Ctrl+- / 0 / = 缩放', 'shortcuts-five': 'Ctrl+M 语音 · Ctrl+G 回答 · Ctrl+J 代码',
     'config-disclosure': 'API 密钥从 config.local.json 读取，请妥善保管。', 'response-zh': '中文', 'response-en': '英语'
   }
 };
@@ -141,6 +142,7 @@ function applyInterfaceLanguage() {
   updateLanguageControls();
   renderCaptures();
   message(lastMessage.text, lastMessage.error);
+  voiceController?.languageChanged();
 }
 function setLanguage(kind, lang) {
   if (!['en', 'zh'].includes(lang)) return;
@@ -189,7 +191,7 @@ async function refreshDisplays() {
 }
 function selectWorkspaceView(view) {
   workspaceView = view;
-  for (const name of ['screenshots', 'answer']) {
+  for (const name of ['screenshots', 'answer', 'voice']) {
     const selected = name === view;
     $(`${name}-view`).hidden = !selected;
   }
@@ -203,6 +205,7 @@ function showPanel(name, view) {
   $('settings-panel').hidden = name !== 'settings';
   $('show-screenshots').setAttribute('aria-expanded', String(name === 'workspace' && workspaceView === 'screenshots'));
   $('toggle-panel').setAttribute('aria-expanded', String(name === 'workspace' && workspaceView === 'answer'));
+  $('show-voice').setAttribute('aria-expanded', String(name === 'workspace' && workspaceView === 'voice'));
   if (name === 'workspace' && workspaceView === 'answer') $('dot').hidden = true;
   if (name === 'settings') refreshDisplays().catch(() => message('Could not list displays.', true));
   window.pocket.setExpanded(Boolean(name));
@@ -300,6 +303,7 @@ $('click-through').addEventListener('click', toggleClickThrough);
 $('click-through-setting').addEventListener('click', toggleClickThrough);
 $('show-screenshots').addEventListener('click', () => activePanel === 'workspace' && workspaceView === 'screenshots' ? showPanel(null) : showPanel('workspace', 'screenshots'));
 $('toggle-panel').addEventListener('click', () => activePanel === 'workspace' && workspaceView === 'answer' ? showPanel(null) : showPanel('workspace', 'answer'));
+$('show-voice').addEventListener('click', () => activePanel === 'workspace' && workspaceView === 'voice' ? showPanel(null) : showPanel('workspace', 'voice'));
 $('settings').addEventListener('click', () => showPanel(activePanel === 'settings' ? null : 'settings'));
 $('close-panel').addEventListener('click', () => showPanel(null));
 $('clear').addEventListener('click', () => { if (busy) return; if (deleteLastCapture()) message('Last screenshot deleted.'); });
@@ -330,6 +334,7 @@ $('copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(code); message('Code copied to clipboard.'); }
   catch { message('Could not copy; select and copy the text instead.', true); }
 });
+voiceController = window.createVoiceController?.({ pocket: window.pocket, showPanel: () => showPanel('workspace', 'voice'), language: () => interfaceLanguage, responseLanguage: () => responseLanguage, programmingLanguage: () => $('programming-language').value });
 applyInterfaceLanguage();
 window.pocket.onClickThroughChange(enabled => {
   clickThroughRevision++;
@@ -356,6 +361,9 @@ window.pocket.shortcutStatus().then(status => {
   if (failed.length) { showPanel('settings'); message(`Shortcut unavailable: ${failed.join(', ')}. Another app may be using it.`, true); }
 }).catch(() => { $('hide').disabled = false; updateHideControl(); showPanel('settings'); message('Could not check shortcuts. Use the minimize button to keep the window accessible.', true); });
 window.pocket.onShortcut(async action => {
+  if (action === 'voice-toggle') { voiceController?.toggle(); return; }
+  if (action === 'voice-answer') { voiceController?.answer('interview'); return; }
+  if (action === 'voice-code') { voiceController?.answer('code'); return; }
   if (action === 'reset' && operation === 'analyze') {
     ++requestSerial;
     await window.pocket.cancelAnalysis();
