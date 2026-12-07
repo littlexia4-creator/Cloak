@@ -94,6 +94,22 @@ test('copy answer copies fenced code without explanations or example output', as
   assert.equal(h.get('message').textContent, 'No code block found in the answer.');
 });
 
+test('copy shortcut excludes input and output examples inside and outside code fences', async () => {
+  const h = rendererHarness();
+  await Promise.resolve();
+  const code = 'class Solution {\npublic:\n    vector<int> twoSum(vector<int>& nums, int target) {\n        return {};\n    }\n};';
+  const examples = 'Input: nums = [2,7,11,15], target = 9\nOutput: [0,1]\n\nInput: nums = [3,2,4], target = 6\nOutput: [1,2]';
+  h.get('answer').textContent = '```cpp\n' + code + '\n\n' + examples + '\n```';
+  await h.shortcut('copy-answer');
+  assert.equal(h.clipboardWrites[0], code);
+  h.get('answer').textContent = '```cpp\n' + code + '\n```\n\nInput:\n```\nnums = [2,7,11,15]\n```\nOutput:\n```\n[0,1]\n```';
+  await h.shortcut('copy-answer');
+  assert.equal(h.clipboardWrites[1], code);
+  h.get('answer').textContent = '```python\ninput: str = get_input()\nprint(input)\n```';
+  await h.shortcut('copy-answer');
+  assert.equal(h.clipboardWrites[2], 'input: str = get_input()\nprint(input)');
+});
+
 test('copy shortcut copies code while click-through is enabled without opening a panel', async () => {
   const h = rendererHarness();
   await Promise.resolve();

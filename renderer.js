@@ -312,16 +312,20 @@ $('next-capture').addEventListener('click', () => { if (!busy && previewIndex < 
 function extractAnswerCode(answer) {
   const nonCodeLanguages = new Set(['text', 'txt', 'plaintext', 'output', 'input', 'example', 'examples', 'console', 'terminal', 'log', 'logs', 'stdout', 'stderr', 'diff', 'pseudocode']);
   const lines = answer.split(/\r?\n/);
+  const exampleLabel = /^(?:\*\*)?(?:(?:Example|Sample)\s+)?(?:Input|Output)(?:\*\*)?\s*:/i;
   const blocks = [];
   for (let index = 0; index < lines.length; index++) {
     const opening = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/.exec(lines[index]);
     if (!opening) continue;
+    const previousLine = lines.slice(0, index).findLast(line => line.trim())?.trim() || '';
     const fence = opening[1];
     const language = opening[2].trim().split(/\s+/)[0].replace(/^\{\./, '').replace(/\}$/, '').toLowerCase();
     const closing = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`);
     const code = [];
     while (++index < lines.length && !closing.test(lines[index])) code.push(lines[index]);
-    if (index === lines.length || nonCodeLanguages.has(language)) continue;
+    if (index === lines.length || nonCodeLanguages.has(language) || (!language && exampleLabel.test(previousLine))) continue;
+    const exampleStart = code.findIndex((line, position) => exampleLabel.test(line) && (position === 0 || !code[position - 1].trim()) && code.slice(position + 1).some(next => exampleLabel.test(next)));
+    if (exampleStart >= 0) code.length = exampleStart;
     while (code.length && !code[0].trim()) code.shift();
     while (code.length && !code[code.length - 1].trim()) code.pop();
     if (code.length) blocks.push(code.join('\n'));
