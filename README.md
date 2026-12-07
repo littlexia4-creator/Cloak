@@ -18,7 +18,7 @@ The app starts as a floating toolbar. Drag its handle to move it; use **capture*
 
 The DeepSeek API key is read automatically from `config.local.json` in this directory. That file is ignored by Git, but is stored in plaintext on this computer: restrict access and do not share it. Replace the key there when rotating it. Capture up to five screenshots, review them with Previous and Next, and select **Solve**. All queued screenshots are sent to DeepSeek. API usage may incur provider charges.
 
-**Copy answer** copies fenced code blocks from the displayed answer, omitting explanations and blocks labeled as example input, output, or plain text. Multiple code blocks are copied in order. If no code block is present, the app leaves the clipboard unchanged.
+**Copy answer** copies fenced code blocks from the displayed answer, omitting explanations and blocks labeled as example input, output, or plain text. Multiple code blocks are copied in order. If no code block is present, the app leaves the clipboard unchanged. Press **Ctrl+Shift+C** to copy the screenshot answer even when click-through is enabled or another application has focus.
 
 Global shortcuts follow the relevant GankInterview defaults:
 
@@ -38,6 +38,7 @@ Global shortcuts follow the relevant GankInterview defaults:
 | Ctrl+- / Ctrl+0 / Ctrl+= | Zoom out / reset / zoom in |
 | Ctrl+Shift+Space | Alternate hide or restore shortcut |
 | Ctrl+Shift+X | Toggle click-through mode |
+| Ctrl+Shift+C | Copy runnable code from the screenshot answer |
 | Ctrl+M | Start or stop voice capture |
 | Ctrl+G / Ctrl+J | Answer a voice question / solve a voice coding question |
 

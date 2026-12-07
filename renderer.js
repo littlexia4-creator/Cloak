@@ -33,7 +33,7 @@ const uiLabels = {
     'capture-mode-label': 'Screenshot mode', 'capture-mode-help': 'Choose an area or the whole display', 'mode-area': 'Area capture', 'mode-full': 'Full screen',
     'display-label': 'Display', 'display-help': 'Select the screen containing the question', 'click-through-label': 'Click-through', 'click-through-help': 'Use Ctrl+Shift+X to restore mouse interaction', 'protection-label': 'Screen-sharing protection', 'protection-help': 'Capture exclusion is enabled. Test with your sharing app before relying on it.',
     'shortcuts-label': 'Keyboard shortcuts', 'shortcuts-one': 'Ctrl+H capture · Ctrl+Enter solve · Ctrl+D continue', 'shortcuts-two': 'Ctrl+B hide/show · Ctrl+L delete last · Ctrl+R reset · Ctrl+Q quit',
-    'shortcuts-three': "Ctrl+, / . page · Ctrl+; / ' scroll · Ctrl+arrows move", 'shortcuts-four': 'Ctrl+[ / ] opacity · Ctrl+- / 0 / = zoom', 'shortcuts-five': 'Ctrl+M voice · Ctrl+G answer · Ctrl+J code',
+    'shortcuts-three': "Ctrl+, / . page · Ctrl+; / ' scroll · Ctrl+arrows move", 'shortcuts-four': 'Ctrl+[ / ] opacity · Ctrl+- / 0 / = zoom', 'shortcuts-five': 'Ctrl+M voice · Ctrl+G answer · Ctrl+J code · Ctrl+Shift+C copy answer',
     'config-disclosure': 'The API key is read from config.local.json. Keep this file private.', 'response-zh': 'Chinese', 'response-en': 'English'
   },
   zh: {
@@ -47,7 +47,7 @@ const uiLabels = {
     'capture-mode-label': '截图模式', 'capture-mode-help': '选择区域截图或全屏截图', 'mode-area': '区域截图', 'mode-full': '全屏截图',
     'display-label': '显示器', 'display-help': '选择显示题目的屏幕', 'click-through-label': '鼠标穿透', 'click-through-help': '按 Ctrl+Shift+X 恢复鼠标操作', 'protection-label': '屏幕共享保护', 'protection-help': '已请求排除窗口。请先在共享应用中测试。',
     'shortcuts-label': '键盘快捷键', 'shortcuts-one': 'Ctrl+H 截图 · Ctrl+Enter 解答 · Ctrl+D 继续', 'shortcuts-two': 'Ctrl+B 显示/隐藏 · Ctrl+L 删除 · Ctrl+R 重置 · Ctrl+Q 退出',
-    'shortcuts-three': "Ctrl+, / . 翻页 · Ctrl+; / ' 滚动 · Ctrl+方向键 移动", 'shortcuts-four': 'Ctrl+[ / ] 透明度 · Ctrl+- / 0 / = 缩放', 'shortcuts-five': 'Ctrl+M 语音 · Ctrl+G 回答 · Ctrl+J 代码',
+    'shortcuts-three': "Ctrl+, / . 翻页 · Ctrl+; / ' 滚动 · Ctrl+方向键 移动", 'shortcuts-four': 'Ctrl+[ / ] 透明度 · Ctrl+- / 0 / = 缩放', 'shortcuts-five': 'Ctrl+M 语音 · Ctrl+G 回答 · Ctrl+J 代码 · Ctrl+Shift+C 复制答案',
     'config-disclosure': 'API 密钥从 config.local.json 读取，请妥善保管。', 'response-zh': '中文', 'response-en': '英语'
   }
 };
@@ -328,12 +328,13 @@ function extractAnswerCode(answer) {
   }
   return blocks.join('\n\n');
 }
-$('copy').addEventListener('click', async () => {
+async function copyAnswer() {
   const code = extractAnswerCode($('answer').textContent);
   if (!code) return message('No code block found in the answer.', true);
-  try { await navigator.clipboard.writeText(code); message('Code copied to clipboard.'); }
+  try { await window.pocket.copyAnswerCode(code); message('Code copied to clipboard.'); }
   catch { message('Could not copy; select and copy the text instead.', true); }
-});
+}
+$('copy').addEventListener('click', copyAnswer);
 voiceController = window.createVoiceController?.({ pocket: window.pocket, showPanel: () => showPanel('workspace', 'voice'), language: () => interfaceLanguage, responseLanguage: () => responseLanguage, programmingLanguage: () => $('programming-language').value });
 applyInterfaceLanguage();
 window.pocket.onClickThroughChange(enabled => {
@@ -361,6 +362,7 @@ window.pocket.shortcutStatus().then(status => {
   if (failed.length) { showPanel('settings'); message(`Shortcut unavailable: ${failed.join(', ')}. Another app may be using it.`, true); }
 }).catch(() => { $('hide').disabled = false; updateHideControl(); showPanel('settings'); message('Could not check shortcuts. Use the minimize button to keep the window accessible.', true); });
 window.pocket.onShortcut(async action => {
+  if (action === 'copy-answer') return copyAnswer();
   if (action === 'voice-toggle') { voiceController?.toggle(); return; }
   if (action === 'voice-answer') { voiceController?.answer('interview'); return; }
   if (action === 'voice-code') { voiceController?.answer('code'); return; }

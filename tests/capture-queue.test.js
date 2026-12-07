@@ -31,6 +31,7 @@ function rendererHarness({ hideShortcutsAvailable = true, clickThroughAvailable 
   let clickThroughChanged;
   let clickThroughEnabled = clickThroughAvailable;
   const pocket = {
+    copyAnswerCode: async text => { clipboardWrites.push(text); },
     capture: async (_mode, _display, language) => { captureCalls++; captureLanguages.push(language); return captures.shift(); },
     analyze: async request => { requests.push(JSON.parse(JSON.stringify(request))); if (requests.length === failRequest) throw new Error(failMessage); return `answer-${requests.length}`; },
     saveRecord: async record => { saves.push(JSON.parse(JSON.stringify(record))); if (saves.length === failSave) throw new Error('Simulated disk error'); return { id: record.id || `record-${saves.length}` }; },
@@ -47,8 +48,7 @@ function rendererHarness({ hideShortcutsAvailable = true, clickThroughAvailable 
   const source = fs.readFileSync(path.join(__dirname, '..', 'renderer.js'), 'utf8');
   const localStorage = { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) };
   const document = { documentElement: {}, getElementById: get, createElement: () => new Element('option') };
-  const navigator = { clipboard: { writeText: async text => { clipboardWrites.push(text); } } };
-  vm.runInNewContext(source, { window: { pocket, localStorage }, document, navigator, console }, { filename: 'renderer.js' });
+  vm.runInNewContext(source, { window: { pocket, localStorage }, document, console }, { filename: 'renderer.js' });
   return { get, document, requests, saves, captureLanguages, expandedCalls, clipboardWrites, captureCalls: () => captureCalls, minimizeCalls: () => minimizeCalls, shortcut: action => shortcut(action), clickThroughChange: enabled => { clickThroughEnabled = enabled; clickThroughChanged(enabled); } };
 }
 
@@ -91,6 +91,20 @@ test('copy answer copies fenced code without explanations or example output', as
   h.get('answer').textContent = 'No code here.\n```output\n42\n```\n```python\nunfinished';
   await h.get('copy').click();
   assert.equal(h.clipboardWrites.length, 1);
+  assert.equal(h.get('message').textContent, 'No code block found in the answer.');
+});
+
+test('copy shortcut copies code while click-through is enabled without opening a panel', async () => {
+  const h = rendererHarness();
+  await Promise.resolve();
+  h.get('answer').textContent = 'Solution:\n```javascript\nconsole.log(42);\n```';
+  await h.shortcut('copy-answer');
+  assert.deepEqual(h.clipboardWrites, ['console.log(42);']);
+  assert.equal(h.get('click-through')['aria-pressed'], 'true');
+  assert.deepEqual(h.expandedCalls, []);
+  h.get('answer').textContent = 'No code.';
+  await h.shortcut('copy-answer');
+  assert.deepEqual(h.clipboardWrites, ['console.log(42);']);
   assert.equal(h.get('message').textContent, 'No code block found in the answer.');
 });
 

@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('pocket', {
   openRecords: () => ipcRenderer.invoke('open-records'),
   hide: () => ipcRenderer.invoke('hide-window'),
   minimize: () => ipcRenderer.invoke('minimize-window'),
+  copyAnswerCode: code => ipcRenderer.invoke('copy-answer-code', code),
   shortcutStatus: () => ipcRenderer.invoke('shortcut-status'),
   clickThroughStatus: () => ipcRenderer.invoke('click-through-status'),
   toggleClickThrough: () => ipcRenderer.invoke('toggle-click-through'),

@@ -24,6 +24,7 @@ async function createHarness({ sources, unavailableShortcuts = [], failClickThro
   ipcMain.handle = (channel, callback) => handlers.set(channel, callback);
   const windows = [];
   const shortcuts = new Map();
+  const clipboardWrites = [];
   const timerDelays = [];
   let displayMediaHandler;
   class FakeWindow extends EventEmitter {
@@ -73,7 +74,7 @@ async function createHarness({ sources, unavailableShortcuts = [], failClickThro
   };
   const fakeFs = { ...fs, readFileSync: (file, ...args) => String(file).endsWith('config.local.json') ? '{"deepseekApiKey":"test-only"}' : fs.readFileSync(file, ...args) };
   const electron = {
-    app, BrowserWindow: FakeWindow, ipcMain,
+    app, BrowserWindow: FakeWindow, ipcMain, clipboard: { writeText: text => clipboardWrites.push(text) },
     screen: { getPrimaryDisplay: () => displays[0], getAllDisplays: () => displays, getDisplayMatching: () => ({ workArea: displays[0].workArea || displays[0].bounds }) },
     globalShortcut: { register: (key, callback) => { shortcuts.set(key, callback); return !unavailableShortcuts.includes(key); }, unregisterAll: () => {} },
     desktopCapturer: { getSources: async options => { requestedSources = options; return sources || defaultSources; } }
@@ -85,8 +86,25 @@ async function createHarness({ sources, unavailableShortcuts = [], failClickThro
     AbortController, AbortSignal, FormData, Blob, Date: { now }, fetch: fakeFetch, console
   }, { filename: 'main.js' });
   await new Promise(resolve => setImmediate(resolve));
-  return { handlers, windows, ipcMain, cropCalls, displays, requests, shortcuts, timerDelays, displayMediaHandler, requestedSources: () => requestedSources };
+  return { handlers, windows, ipcMain, cropCalls, displays, requests, shortcuts, clipboardWrites, timerDelays, displayMediaHandler, requestedSources: () => requestedSources };
 }
+
+test('global copy shortcut works without changing window visibility or click-through', async () => {
+  const h = await createHarness();
+  const main = h.windows[0];
+  assert.equal(main.mouseIgnore.enabled, true);
+  h.shortcuts.get('CommandOrControl+B')();
+  h.shortcuts.get('CommandOrControl+Shift+C')();
+  assert.equal(main.visible, false);
+  assert.equal(main.mouseIgnore.enabled, true);
+  assert.deepEqual(main.sent.at(-1), ['shortcut-action', 'copy-answer']);
+  const copy = h.handlers.get('copy-answer-code');
+  copy({ sender: main.webContents }, 'print(42)');
+  assert.deepEqual(h.clipboardWrites, ['print(42)']);
+  assert.throws(() => copy({ sender: {} }, 'untrusted'), /cannot copy/i);
+  assert.throws(() => copy({ sender: main.webContents }, ''), /cannot copy/i);
+  assert.deepEqual(h.clipboardWrites, ['print(42)']);
+});
 
 test('system audio is granted once only to the armed application frame', async () => {
   const h = await createHarness();

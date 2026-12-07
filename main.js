@@ -1,4 +1,4 @@
-const { app, BrowserWindow, desktopCapturer, screen, ipcMain, globalShortcut, shell } = require('electron');
+const { app, BrowserWindow, desktopCapturer, screen, ipcMain, globalShortcut, shell, clipboard } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { saveRecord } = require('./records');
@@ -104,6 +104,7 @@ app.whenReady().then(() => {
     ['CommandOrControl+B', toggleWindow],
     ['CommandOrControl+Shift+Space', toggleWindow],
     [clickThroughShortcut, toggleClickThroughFromShortcut],
+    ['CommandOrControl+Shift+C', () => sendAction('copy-answer')],
     ['CommandOrControl+H', () => sendGuardedShortcut('capture')],
     ['CommandOrControl+M', () => sendAction('voice-toggle')],
     ['CommandOrControl+G', () => sendAction('voice-answer')],
@@ -138,6 +139,10 @@ app.whenReady().then(() => {
 });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => app.quit());
+ipcMain.handle('copy-answer-code', (event, code) => {
+  if (!window || event.sender !== window.webContents || typeof code !== 'string' || !code) throw new Error('Cannot copy answer code.');
+  clipboard.writeText(code);
+});
 ipcMain.handle('shortcut-status', () => shortcuts);
 ipcMain.handle('click-through-status', () => clickThroughEnabled);
 ipcMain.handle('toggle-click-through', () => toggleClickThrough());
