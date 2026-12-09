@@ -48,8 +48,10 @@ function rendererHarness({ hideShortcutsAvailable = true, clickThroughAvailable 
   const source = fs.readFileSync(path.join(__dirname, '..', 'renderer.js'), 'utf8');
   const localStorage = { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) };
   const document = { documentElement: {}, getElementById: get, createElement: () => new Element('option') };
-  vm.runInNewContext(source, { window: { pocket, localStorage }, document, console }, { filename: 'renderer.js' });
-  return { get, document, requests, saves, captureLanguages, expandedCalls, clipboardWrites, captureCalls: () => captureCalls, minimizeCalls: () => minimizeCalls, shortcut: action => shortcut(action), clickThroughChange: enabled => { clickThroughEnabled = enabled; clickThroughChanged(enabled); } };
+  let voiceOptions;
+  const createVoiceController = options => { voiceOptions = options; return { languageChanged() {} }; };
+  vm.runInNewContext(source, { window: { pocket, localStorage, createVoiceController }, document, console }, { filename: 'renderer.js' });
+  return { get, document, requests, saves, captureLanguages, expandedCalls, clipboardWrites, voiceLanguage: () => voiceOptions.responseLanguage(), captureCalls: () => captureCalls, minimizeCalls: () => minimizeCalls, shortcut: action => shortcut(action), clickThroughChange: enabled => { clickThroughEnabled = enabled; clickThroughChanged(enabled); } };
 }
 
 test('click-through controls show the current mode and follow shortcut changes', async () => {
@@ -134,7 +136,7 @@ test('each panel requests the expanded window', async () => {
   assert.deepEqual(h.expandedCalls, [true, true, true, false]);
 });
 
-test('interface and response languages are independent, saved and used for capture and answers', async () => {
+test('interface, screenshot and voice answer languages are independent and saved', async () => {
   const storage = new Map([['programmingLanguage', 'python3']]);
   const h = rendererHarness({ storage });
   await Promise.resolve();
@@ -146,13 +148,16 @@ test('interface and response languages are independent, saved and used for captu
   assert.equal(h.get('language-pane-title').textContent, '语言设置');
   assert.equal(h.get('interface-zh')['aria-pressed'], 'true');
   assert.equal(h.get('response-en')['aria-pressed'], 'true');
+  assert.equal(h.get('voice-response-en')['aria-pressed'], 'true');
   h.get('response-zh').click();
+  assert.equal(h.voiceLanguage(), 'en');
   h.get('interface-en').click();
   assert.equal(h.document.documentElement.lang, 'en');
   assert.equal(h.get('response-zh')['aria-pressed'], 'true');
   h.get('interface-zh').click();
   assert.equal(storage.get('interfaceLanguage'), 'zh');
   assert.equal(storage.get('responseLanguage'), 'zh');
+  assert.equal(storage.get('voiceResponseLanguage'), 'en');
   assert.equal(h.get('programming-language').value, 'python3');
   h.get('close-language-settings').click();
   assert.equal(h.get('settings-main').hidden, false);
@@ -164,7 +169,27 @@ test('interface and response languages are independent, saved and used for captu
   const restored = rendererHarness({ storage });
   assert.equal(restored.document.documentElement.lang, 'zh-CN');
   assert.equal(restored.get('response-zh')['aria-pressed'], 'true');
+  assert.equal(restored.get('voice-response-en')['aria-pressed'], 'true');
+  restored.get('voice-response-zh').click();
+  assert.equal(restored.voiceLanguage(), 'zh');
+  assert.equal(restored.get('response-zh')['aria-pressed'], 'true');
+  assert.equal(storage.get('voiceResponseLanguage'), 'zh');
   assert.equal(restored.get('programming-language').value, 'python3');
+});
+
+test('existing response language is retained separately when the settings are split', async () => {
+  const storage = new Map([['responseLanguage', 'zh']]);
+  const h = rendererHarness({ storage });
+  await Promise.resolve();
+  assert.equal(h.get('response-zh')['aria-pressed'], 'true');
+  assert.equal(h.get('voice-response-zh')['aria-pressed'], 'true');
+  assert.equal(storage.get('voiceResponseLanguage'), 'zh');
+  h.get('response-en').click();
+  assert.equal(h.voiceLanguage(), 'zh');
+  const restored = rendererHarness({ storage });
+  assert.equal(restored.get('response-en')['aria-pressed'], 'true');
+  assert.equal(restored.get('voice-response-zh')['aria-pressed'], 'true');
+  assert.equal(restored.voiceLanguage(), 'zh');
 });
 
 test('screenshot and answer views preserve the queue and follow the capture and solve workflow', async () => {
