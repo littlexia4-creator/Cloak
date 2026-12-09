@@ -28,7 +28,8 @@ body { background: transparent; }
   .toolbar .separator { margin: 0 4px; }
 }
 .toolbar .action:hover:not(:disabled), .toolbar .icon-button:hover:not(:disabled) { background: #3a3d44; }
-.toolbar:has(#click-through[aria-pressed="true"]) #capture:hover { background: transparent; }
+/* Ignore forwarded mouse motion over buttons while the native window is click-through. */
+body:has(#click-through[aria-pressed="true"]) button { pointer-events: none; }
 .toolbar kbd { color: #c2c7cf; background: #35383f; font-size: 12px; }
 .toolbar .separator { background: #4a4e55; }
 .toolbar .click-through-icon { display: block; width: 20px; height: 20px; }
