@@ -1,3 +1,26 @@
+// ASR often omits question marks, so also recognize spoken interview prompts.
+function isInterviewQuestion(turn) {
+  const text = turn.trim().toLowerCase();
+  const words = text.replace(/[\s。.!！?？]+$/u, '');
+  if (!words || /[,，:：;；…]$|\.\.\.$/u.test(text)) return false;
+  const trailingConnector = /\b(?:and|or|because|if|the|a|an|to|of|for|with|about|could you|can you|would you|what is|what are|how do you|how did you)$|(?:然后|以及|比如|如果|或者|关于|请问|能不能|如何|怎么)$/u;
+  if (trailingConnector.test(words)) return false;
+  if (/^(?:(?:can|could|would) you )?(?:please )?(?:explain|describe|implement|design|compare|tell me)$/u.test(words)) return false;
+  const clauses = words.split(/[。.!！?？,，;；]\s*/u);
+  const last = clauses.at(-1).trim();
+  if (/^(?:ok(?:ay)?|right|thanks?|thank you|hello|yes|no|嗯+|好[的吧]?|对|谢谢|明白了)$/u.test(last)) return false;
+  if (/[?？]$/u.test(text)) return true;
+
+  const question = /^(?:who|what|when|where|why|how|which|can|could|would|do|does|did|have|has|is|are|will|should)\b/u;
+  const request = /^(?:tell me|walk me through|explain|describe|implement|design|write|compare|give me|show me|solve|find|calculate|discuss)\s+\S/u;
+  const chinese = /(?:什么|怎么|如何|哪些|哪种|几个|多少|能否|能不能|是否|有没有|可不可以|区别是|[吗呢]$)|^(?:那|请|麻烦|你|再|简单)*(?:谈谈|说说|讲讲|介绍|解释|描述|设计|实现|写一个|分析|比较|举个例子|给出)/u;
+  return clauses.some(clause => {
+    const part = clause.trim().replace(/^(?:(?:so|now|please|and|then)\s+)+/u, '');
+    if (/^(?:我|我们)(?:知道|理解|明白|了解)/u.test(part)) return false;
+    return question.test(part) || request.test(part) || chinese.test(part);
+  });
+}
+
 /* Voice recording is started only through a user action or shortcut. */
 window.createVoiceController = ({ pocket, showPanel, language, responseLanguage, transcriptionLanguage = () => 'auto', programmingLanguage }) => {
   const get = id => document.getElementById(id);
@@ -14,6 +37,9 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
   let startingRun = 0;
   let stopping = false;
   let answering = false;
+  let interviewerTurn = '';
+  let queuedAnswer = null;
+  let autoRevision = 0;
   let run = 0;
   let conversationRevision = 0;
   let answerRevision = 0;
@@ -61,7 +87,24 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
     messages.sort((a, b) => a.timestamp - b.timestamp);
     messages = messages.slice(-20);
     renderTranscript();
-    if (capture.kind === 'system' && get('voice-auto').checked && !answering) void answer('interview', false);
+  }
+
+  function cancelAutoAnswer() {
+    autoRevision++;
+    interviewerTurn = '';
+    queuedAnswer = null;
+  }
+
+  function considerAutoAnswer(segments, silenceMs) {
+    if (!recording || !enabled.system || !get('voice-auto').checked) return;
+    for (const segment of segments) interviewerTurn = (interviewerTurn + ' ' + segment.text).trim().slice(-4000);
+    if (!interviewerTurn || !Number.isFinite(silenceMs) || silenceMs < 1200) return;
+    const turn = interviewerTurn;
+    interviewerTurn = '';
+    if (!isInterviewQuestion(turn)) return;
+    // Only one outstanding request. Coalesce follow-ups into the latest context.
+    if (answering) queuedAnswer = messages.slice();
+    else void answer('interview', false);
   }
   function sendFrame(capture, action, samples = new Float32Array(0)) {
     const { kind: source, sampleRate } = capture;
@@ -74,11 +117,15 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
     const timestamp = capture.nextFrameTime ?? (Date.now() - duration);
     capture.nextFrameTime = action === 'audio' ? timestamp + duration : undefined;
     const revision = conversationRevision;
+    const autoAtCapture = autoRevision;
     const language = transcriptionLanguage();
     capture.chain = capture.chain.then(async () => {
       if (capture.failed) return;
-      const segments = await pocket.transcribeVoice({ source, action, samples, sampleRate, language });
+      const { segments, silenceMs } = await pocket.transcribeVoice({ source, action, samples, sampleRate, language });
       append(capture, segments, timestamp, revision);
+      if (source === 'system' && action === 'audio' && autoAtCapture === autoRevision) {
+        considerAutoAnswer(segments, silenceMs);
+      }
     }).catch(error => {
       capture.failed = true;
       transcriptionFailureRevision++;
@@ -147,6 +194,7 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
   }
   async function stop(flushPending = true) {
     if (stopping) return;
+    cancelAutoAnswer();
     ++run; recording = false; stopping = true; labels(); status(t('stopping'));
     await pocket.disarmSystemAudio().catch(() => {});
     const closing = captures; captures = [];
@@ -161,9 +209,10 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
     stopping = false; labels(); status(lastFailure || t('stopped'));
   }
   async function toggle() { showPanel(); if (starting || recording) await stop(); else await start(); }
-  async function answer(mode, openPanel = true) {
+  async function answer(mode, openPanel = true, context = null) {
     if (openPanel) showPanel();
     if (answering) return;
+    if (openPanel) cancelAutoAnswer();
     answering = true; const revision = ++answerRevision; labels(); status(t('answering'));
     const failureRevision = transcriptionFailureRevision;
     try {
@@ -174,27 +223,38 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
       if (revision !== answerRevision) return;
       if (failureRevision !== transcriptionFailureRevision) { status(lastFailure); return; }
       if (!messages.length) { status(lastFailure || t('empty')); return; }
-      const result = await pocket.answerVoice({ messages: messages.slice(), mode, programmingLanguage: programmingLanguage(), responseLanguage: responseLanguage() });
+      const result = await pocket.answerVoice({ messages: context ?? messages.slice(), mode, programmingLanguage: programmingLanguage(), responseLanguage: responseLanguage() });
       if (revision === answerRevision) { get('voice-answer').textContent = result; status(t('ready')); }
     } catch (error) { if (revision === answerRevision) status(String(error?.message || error).replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '')); }
-    finally { answering = false; labels(); }
+    finally {
+      answering = false;
+      labels();
+      if (queuedAnswer) {
+        const next = queuedAnswer;
+        queuedAnswer = null;
+        if (recording && enabled.system && get('voice-auto').checked) void answer('interview', false, next);
+      }
+    }
   }
   function toggleSource(kind) {
     if (recording && !enabled[kind] && !captures.some(capture => capture.kind === kind)) { status(t('unavailable')); return; }
     const capture = captures.find(item => item.kind === kind);
     if (capture && enabled[kind]) sendFrame(capture, 'flush');
+    if (kind === 'system') cancelAutoAnswer();
     enabled[kind] = !enabled[kind];
     if (capture) {
       for (const track of capture.stream.getAudioTracks()) track.enabled = enabled[kind];
     }
     labels();
   }
+  get('voice-auto').addEventListener('change', cancelAutoAnswer);
   get('voice-record').addEventListener('click', () => void toggle());
   get('voice-mic').addEventListener('click', () => toggleSource('microphone'));
   get('voice-system').addEventListener('click', () => toggleSource('system'));
   get('voice-general').addEventListener('click', () => void answer('interview'));
   get('voice-code').addEventListener('click', () => void answer('code'));
   get('voice-clear').addEventListener('click', () => {
+    cancelAutoAnswer();
     conversationRevision++; answerRevision++; messages = [];
     for (const capture of captures) {
       sendFrame(capture, 'reset');

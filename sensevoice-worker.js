@@ -37,6 +37,7 @@ function reset(state) {
   state.history.reset();
   state.resampler = null;
   state.length = 0;
+  state.speechEnd = null;
 }
 
 function processFrame({ type, source, samples, sampleRate, language }) {
@@ -52,7 +53,7 @@ function processFrame({ type, source, samples, sampleRate, language }) {
   const { vad, history } = state;
   if (type === 'reset') {
     reset(state);
-    return [];
+    return { segments: [], silenceMs: 0 };
   }
   const frameStart = state.length;
   if (sampleRate !== rate) {
@@ -76,6 +77,7 @@ function processFrame({ type, source, samples, sampleRate, language }) {
   while (!vad.isEmpty()) {
     const segment = vad.front(false);
     vad.pop();
+    state.speechEnd = segment.start + segment.samples.length;
     selectLanguage(language);
     const stream = recognizer.createStream();
     const padding = Math.round(0.2 * rate);
@@ -89,7 +91,10 @@ function processFrame({ type, source, samples, sampleRate, language }) {
     results.push({ text, offsetMs: Math.round((segment.start - frameStart) * 1000 / rate) });
   }
   if (type === 'flush') reset(state);
-  return results;
+  // Use the audio clock, including the pause Silero already spent finalizing the segment.
+  if (vad.isDetected()) state.speechEnd = null;
+  const silenceMs = state.speechEnd === null ? 0 : (state.length - state.speechEnd) * 1000 / rate;
+  return { segments: results, silenceMs };
 }
 
 process.on('message', message => {

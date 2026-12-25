@@ -44,10 +44,11 @@ function createVoiceEngine(runtimeDir, launch = createSpeechProcess) {
       throw new Error('Invalid speech frame.');
     }
     try {
-      const segments = await send({ type: action, source, samples, sampleRate, language });
-      return segments.map(({ text, offsetMs }) => ({
+      const { segments, silenceMs } = await send({ type: action, source, samples, sampleRate, language });
+      const normalized = segments.map(({ text, offsetMs }) => ({
         text: normalizeText(text, language === 'auto' ? 'zh' : language), offsetMs
       })).filter(segment => segment.text);
+      return { segments: normalized, silenceMs };
     } catch (error) {
       disable();
       throw new Error('SenseVoice stopped. Restart recording to retry. ' + error.message);

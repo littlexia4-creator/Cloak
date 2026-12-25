@@ -8,7 +8,9 @@ const { voiceHarness } = require('./voice-harness.cjs');
 
 function fixture(t, request) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'voice-engine-'));
-  const engine = createVoiceEngine(root, () => ({ request, shutdown() {} }));
+  const engine = createVoiceEngine(root, () => ({
+    request: async frame => ({ segments: await request(frame), silenceMs: 320 }), shutdown() {}
+  }));
   t.after(() => { engine.shutdown(); fs.rmSync(root, { recursive: true, force: true }); });
   for (const file of ['model.int8.onnx', 'silero_vad.onnx', 'tokens.txt']) fs.writeFileSync(path.join(root, file), '');
   return engine;
@@ -26,8 +28,8 @@ test('SenseVoice serializes the two sources and normalizes automatic Chinese rec
   assert.equal(await engine.prepare(), 'sensevoice');
   const frame = { action: 'audio', samples: new Float32Array(1024), sampleRate: 16000, language: 'auto', source: 'microphone' };
   const [mic, system] = await Promise.all([engine.stream(frame), engine.stream({ ...frame, source: 'system' })]);
-  assert.deepEqual(mic, [{ text: '\u58f0\u97f3', offsetMs: -200 }]);
-  assert.deepEqual(system, []);
+  assert.deepEqual(mic.segments, [{ text: '\u58f0\u97f3', offsetMs: -200 }]);
+  assert.deepEqual(system, { segments: [], silenceMs: 320 });
   for (const invalid of [{ samples: new Float32Array([NaN]) }, { source: 'unknown' }, { action: 'reset' }, { language: 'invalid' }]) {
     await assert.rejects(engine.stream({ ...frame, ...invalid }), /Invalid speech frame/);
   }
@@ -61,7 +63,7 @@ test('a failed stream can restart locally with a new SenseVoice worker', async t
   await engine.prepare();
   await assert.rejects(engine.stream(frame), /Restart recording to retry/);
   assert.equal(await engine.prepare(), 'sensevoice');
-  assert.deepEqual(await engine.stream(frame), []);
+  assert.deepEqual((await engine.stream(frame)).segments, []);
 });
 
 test('streaming speech sends silent frames, preserves sample order and flushes both sources before answering', async () => {

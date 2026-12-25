@@ -81,7 +81,7 @@ async function createHarness({ sources, unavailableShortcuts = [], failClickThro
       assert.equal(language, 'zh');
       assert.equal(action, 'audio');
       assert.equal(source, 'microphone');
-      return [{ text: 'hello', offsetMs: 0 }];
+      return { segments: [{ text: 'hello', offsetMs: 0 }], silenceMs: 320 };
     }
   };
   const electron = {
@@ -136,7 +136,7 @@ test('system audio is granted once only to the armed application frame', async (
 test('voice transcription uses the local engine and voice answers use the recent conversation', async () => {
   const h = await createHarness({ fetchImpl: async url => ({ ok: true, json: async () => url.includes('/tools/asr') ? { text: 'hello' } : { choices: [{ message: { content: 'voice answer' } }] } }) });
   const event = { sender: h.windows[0].webContents };
-  assert.deepEqual(await h.handlers.get('voice-transcribe')(event, { source: 'microphone', action: 'audio', samples: new Float32Array(1024), sampleRate: 16000, language: 'zh' }), [{ text: 'hello', offsetMs: 0 }]);
+  assert.deepEqual(await h.handlers.get('voice-transcribe')(event, { source: 'microphone', action: 'audio', samples: new Float32Array(1024), sampleRate: 16000, language: 'zh' }), { segments: [{ text: 'hello', offsetMs: 0 }], silenceMs: 320 });
   assert.equal(await h.handlers.get('voice-local-status')(event, 'zh'), 'sensevoice');
   assert.equal(h.requests.length, 0);
   const messages = [{ source: 'system', text: 'How does a queue work?', timestamp: 1 }];
