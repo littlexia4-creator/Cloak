@@ -2,8 +2,8 @@
 window.createVoiceController = ({ pocket, showPanel, language, responseLanguage, transcriptionLanguage = () => 'auto', programmingLanguage }) => {
   const get = id => document.getElementById(id);
   const strings = {
-    en: { title: 'VOICE', transcript: 'Conversation', answerLabel: 'Answer', start: 'Start voice (Ctrl+M)', stop: 'Stop voice (Ctrl+M)', mic: 'Microphone', system: 'System audio', on: 'on', off: 'off', auto: 'Auto answer', general: 'Answer (Ctrl+G)', code: 'Code (Ctrl+J)', clear: 'Clear conversation', starting: 'Starting audio…', listening: 'Listening. Transcripts appear after each audio segment.', stopping: 'Finishing transcription…', stopped: 'Voice stopped.', missingModel: 'Run npm run setup-sensevoice to install local speech recognition.', empty: 'No transcript yet.', answering: 'Generating answer…', ready: 'Answer ready.', noAudio: 'Could not start microphone or system audio.', unavailable: 'Stop and restart voice to enable this source.', backlog: 'Transcription is too slow. Voice was stopped to prevent losing audio.', candidate: 'Candidate', interviewer: 'Interviewer' },
-    zh: { title: '语音', transcript: '对话', answerLabel: '答案', start: '开始语音 (Ctrl+M)', stop: '停止语音 (Ctrl+M)', mic: '麦克风', system: '系统声音', on: '开', off: '关', auto: '自动回答', general: '回答 (Ctrl+G)', code: '代码 (Ctrl+J)', clear: '清空对话', starting: '正在启动音频…', listening: '正在收听，音频分段识别后将显示文字。', stopping: '正在完成语音识别…', stopped: '语音已停止。', missingModel: '本地语音识别未安装，请先运行 npm run setup-sensevoice。', empty: '暂无识别文字。', answering: '正在生成答案…', ready: '答案已生成。', noAudio: '无法启动麦克风或系统声音。', unavailable: '请停止并重新启动语音以启用此音源。', backlog: '语音识别速度过慢，已停止收听以避免丢失音频。', candidate: '面试者', interviewer: '面试官' }
+    en: { title: 'VOICE', answerLabel: 'Answer', start: 'Start voice (Ctrl+M)', stop: 'Stop voice (Ctrl+M)', mic: 'Microphone', system: 'System audio', on: 'on', off: 'off', auto: 'Auto answer', general: 'Answer (Ctrl+G)', code: 'Code (Ctrl+J)', clear: 'Clear conversation', starting: 'Starting audio…', listening: 'Listening. Transcripts appear after each audio segment.', stopping: 'Finishing transcription…', stopped: 'Voice stopped.', missingModel: 'Run npm run setup-sensevoice to install local speech recognition.', empty: 'No transcript yet.', answering: 'Generating answer…', ready: 'Answer ready.', noAudio: 'Could not start microphone or system audio.', unavailable: 'Stop and restart voice to enable this source.', backlog: 'Transcription is too slow. Voice was stopped to prevent losing audio.', candidate: 'Candidate', interviewer: 'Interviewer' },
+    zh: { title: '语音', answerLabel: '答案', start: '开始语音 (Ctrl+M)', stop: '停止语音 (Ctrl+M)', mic: '麦克风', system: '系统声音', on: '开', off: '关', auto: '自动回答', general: '回答 (Ctrl+G)', code: '代码 (Ctrl+J)', clear: '清空对话', starting: '正在启动音频…', listening: '正在收听，音频分段识别后将显示文字。', stopping: '正在完成语音识别…', stopped: '语音已停止。', missingModel: '本地语音识别未安装，请先运行 npm run setup-sensevoice。', empty: '暂无识别文字。', answering: '正在生成答案…', ready: '答案已生成。', noAudio: '无法启动麦克风或系统声音。', unavailable: '请停止并重新启动语音以启用此音源。', backlog: '语音识别速度过慢，已停止收听以避免丢失音频。', candidate: '面试者', interviewer: '面试官' }
   };
   const t = key => strings[language() === 'zh' ? 'zh' : 'en'][key];
   const enabled = { microphone: true, system: true };
@@ -23,7 +23,8 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
   function status(value) { get('voice-status').textContent = value; }
   function labels() {
     get('voice-title').textContent = t('title');
-    get('voice-transcript-label').textContent = t('transcript');
+    get('voice-interviewer-label').textContent = t('interviewer');
+    get('voice-candidate-label').textContent = t('candidate');
     get('voice-answer-label').textContent = t('answerLabel');
     get('voice-record').textContent = t(recording || (starting && startingRun === run) ? 'stop' : 'start');
     get('voice-record').disabled = stopping || (starting && startingRun !== run);
@@ -42,8 +43,14 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
     get('voice-code').disabled = answering || (!recording && !messages.length);
   }
   function renderTranscript() {
-    get('voice-transcript').textContent = messages.map(item => `${t(item.source === 'microphone' ? 'candidate' : 'interviewer')}: ${item.text}`).join('\n\n');
-    get('voice-transcript').scrollTop = get('voice-transcript').scrollHeight;
+    for (const [source, id] of [['system', 'voice-interviewer'], ['microphone', 'voice-candidate']]) {
+      const panel = get(id);
+      const text = messages.filter(item => item.source === source).map(item => item.text).join('\n\n');
+      if (panel.textContent === text) continue;
+      const atBottom = panel.scrollHeight - panel.scrollTop <= panel.clientHeight + 2;
+      panel.textContent = text;
+      if (atBottom) panel.scrollTop = panel.scrollHeight;
+    }
     labels();
   }
   function append(capture, segments, timestamp, revision) {
@@ -195,5 +202,5 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
     get('voice-answer').textContent = ''; renderTranscript();
   });
   labels();
-  return { toggle, answer, languageChanged: () => { labels(); renderTranscript(); } };
+  return { toggle, answer, languageChanged: labels };
 };

@@ -21,8 +21,8 @@ test('voice captures both sources, mutes a source, answers and stops all tracks'
   h.contexts[1].processor.onaudioprocess({ inputBuffer: { getChannelData: () => samples } });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.requests.filter(x => x.action === 'audio').length, 2);
-  assert.match(h.get('voice-transcript').textContent, /Candidate: speech/);
-  assert.match(h.get('voice-transcript').textContent, /Interviewer: speech/);
+  assert.match(h.get('voice-candidate').textContent, /speech/);
+  assert.match(h.get('voice-interviewer').textContent, /speech/);
   h.get('voice-mic').click();
   assert.equal(h.streams[0].audio.enabled, false);
   h.contexts[0].processor.onaudioprocess({ inputBuffer: { getChannelData: () => samples } });
@@ -63,7 +63,7 @@ test('stopping voice transcribes the remaining candidate speech before releasing
   assert.equal(h.streams[0].audio.stopped, true);
   finish([{ text: 'Final words', offsetMs: 0 }]);
   await stopped;
-  assert.equal(h.get('voice-transcript').textContent, 'Candidate: Final words');
+  assert.equal(h.get('voice-candidate').textContent, 'Final words');
   assert.equal(h.get('voice-status').textContent, 'Voice stopped.');
 });
 
@@ -78,10 +78,10 @@ test('clearing conversation discards a pending candidate transcript and accepts 
   h.get('voice-clear').click();
   finish([{ text: 'Old words', offsetMs: 0 }]);
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(h.get('voice-transcript').textContent, '');
+  assert.equal(h.get('voice-candidate').textContent, '');
   h.contexts[0].processor.onaudioprocess(audio);
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(h.get('voice-transcript').textContent, 'Candidate: New words');
+  assert.equal(h.get('voice-candidate').textContent, 'New words');
   await h.controller.toggle();
 });
 
@@ -93,12 +93,12 @@ test('candidate transcription failures are visible and a new recording can succe
   h.contexts[0].processor.onaudioprocess(audio);
   await new Promise(resolve => setImmediate(resolve));
   assert.match(h.get('voice-status').textContent, /local engine failed/);
-  assert.equal(h.get('voice-transcript').textContent, '');
+  assert.equal(h.get('voice-candidate').textContent, '');
   assert.equal(h.streams[0].audio.stopped, true);
   await h.controller.toggle();
   h.contexts[1].processor.onaudioprocess(audio);
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(h.get('voice-transcript').textContent, 'Candidate: Recovered');
+  assert.equal(h.get('voice-candidate').textContent, 'Recovered');
   await h.controller.toggle();
 });
 
@@ -113,12 +113,12 @@ test('muting the microphone blocks candidate audio without stopping interviewer 
   h.contexts[1].processor.onaudioprocess(audio);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(h.requests.map(x => x.action), ['flush', 'audio']);
-  assert.equal(h.get('voice-transcript').textContent, 'Interviewer: speech 2');
+  assert.equal(h.get('voice-interviewer').textContent, 'speech 2');
   h.get('voice-mic').click();
   h.contexts[0].processor.onaudioprocess(audio);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.requests.filter(x => x.action === 'audio').length, 2);
-  assert.match(h.get('voice-transcript').textContent, /Candidate: speech 3/);
+  assert.match(h.get('voice-candidate').textContent, /speech 3/);
   await h.controller.toggle();
 });
 
@@ -129,7 +129,7 @@ test('empty candidate transcription does not create a conversation entry or auto
   h.contexts[0].processor.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(1024).fill(0.1) } });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.requests.length, 1);
-  assert.equal(h.get('voice-transcript').textContent, '');
+  assert.equal(h.get('voice-candidate').textContent, '');
   assert.equal(h.answers.length, 0);
   await h.controller.toggle();
 });
@@ -183,5 +183,30 @@ test('a manual voice answer first transcribes audio still in the current segment
   assert.equal(h.answers.length, 1);
   assert.equal(h.answers[0].messages[0].source, 'system');
   assert.equal(h.answers[0].messages[0].text, 'speech 1');
+  await h.controller.toggle();
+});
+
+test('speaker panels scroll independently and share one chronological answer history', async () => {
+  const h = voiceHarness({ transcribe: async ({ action, source }) => {
+    if (action !== 'audio') return [];
+    return source === 'system' ? [{ text: 'Question', offsetMs: -1000 }] : [{ text: 'Reply', offsetMs: 0 }];
+  } });
+  await h.controller.toggle();
+  const interviewer = h.get('voice-interviewer');
+  const candidate = h.get('voice-candidate');
+  const frame = { inputBuffer: { getChannelData: () => new Float32Array(1024) } };
+  h.contexts[0].processor.onaudioprocess(frame);
+  await new Promise(resolve => setImmediate(resolve));
+  Object.assign(candidate, { scrollHeight: 450, clientHeight: 100, scrollTop: 30 });
+  h.contexts[1].processor.onaudioprocess(frame);
+  await h.controller.answer('interview');
+  assert.equal(interviewer.textContent, 'Question');
+  assert.equal(candidate.textContent, 'Reply');
+  assert.equal(candidate.scrollTop, 30);
+  assert.deepEqual(Array.from(h.answers[0].messages, m => m.source), ['system', 'microphone']);
+  h.get('voice-clear').click();
+  assert.equal(interviewer.textContent, '');
+  assert.equal(candidate.textContent, '');
+  assert.equal(h.get('voice-answer').textContent, '');
   await h.controller.toggle();
 });

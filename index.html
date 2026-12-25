@@ -29,7 +29,20 @@
         <div class="voice-header"><strong id="voice-title">VOICE</strong><button id="voice-record" class="text-button" type="button">Start voice (Ctrl+M)</button></div>
         <div class="voice-controls"><button id="voice-mic" class="text-button" type="button" aria-pressed="true">Microphone: on</button><button id="voice-system" class="text-button" type="button" aria-pressed="true">System audio: on</button><label><input id="voice-auto" type="checkbox"> <span id="voice-auto-label">Auto answer</span></label></div>
         <div id="voice-status" class="voice-status" role="status"></div>
-        <div class="voice-content"><div class="voice-column"><strong id="voice-transcript-label">Conversation</strong><div id="voice-transcript" class="voice-transcript" aria-live="polite"></div></div><div class="voice-column"><strong id="voice-answer-label">Answer</strong><div id="voice-answer" class="voice-answer" aria-live="polite"></div></div></div>
+        <div class="voice-content">
+          <div class="voice-column">
+            <strong id="voice-interviewer-label">Interviewer</strong>
+            <div id="voice-interviewer" class="voice-transcript" role="log" aria-labelledby="voice-interviewer-label" tabindex="0"></div>
+          </div>
+          <div class="voice-column">
+            <strong id="voice-candidate-label">Candidate</strong>
+            <div id="voice-candidate" class="voice-transcript" role="log" aria-labelledby="voice-candidate-label" tabindex="0"></div>
+          </div>
+          <div class="voice-column voice-answer-column">
+            <strong id="voice-answer-label">Answer</strong>
+            <div id="voice-answer" class="voice-answer" aria-live="polite" aria-labelledby="voice-answer-label"></div>
+          </div>
+        </div>
         <div class="voice-actions"><button id="voice-general" class="text-button" type="button">Answer (Ctrl+G)</button><button id="voice-code" class="text-button" type="button">Code (Ctrl+J)</button><button id="voice-clear" class="text-button" type="button">Clear conversation</button></div>
       </div>
     </div>

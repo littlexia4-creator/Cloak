@@ -25,7 +25,7 @@ async function replay(clip, samples) {
   await h.controller.toggle();
   const done = performance.now();
   assert.equal(h.get('voice-status').textContent, 'Voice stopped.');
-  const transcript = h.get('voice-transcript').textContent.replace(/Candidate: /g, '').replace(/\s+/g, ' ').trim();
+  const transcript = h.get('voice-candidate').textContent.replace(/\s+/g, ' ').trim();
   console.log({ clip, startupMs: Math.round(ready - started), replayMs: Math.round(done - ready), transcript });
   if (clip === 'silence') assert.equal(transcript, '');
   else assert.ok(transcript);

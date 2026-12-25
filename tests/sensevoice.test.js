@@ -81,8 +81,8 @@ test('streaming speech sends silent frames, preserves sample order and flushes b
   h.contexts[0].processor.onaudioprocess(frame);
   await h.controller.answer('interview');
   assert.equal(h.answers.length, 1);
-  assert.match(h.get('voice-transcript').textContent, /Candidate: 1.*Candidate: 2/s);
-  assert.match(h.get('voice-transcript').textContent, /Interviewer: question/);
+  assert.match(h.get('voice-candidate').textContent, /1.*2/s);
+  assert.match(h.get('voice-interviewer').textContent, /question/);
   assert.equal(h.requests.filter(x => x.action === 'flush').length, 2);
   h.get('voice-clear').click();
   h.get('voice-mic').click();
