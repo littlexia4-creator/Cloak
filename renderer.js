@@ -19,6 +19,7 @@ let displayRefresh = 0;
 let interfaceLanguage = 'en';
 let responseLanguage = 'en';
 let voiceResponseLanguage = 'en';
+let voiceTranscriptionLanguage = 'auto';
 let configChecked = false;
 let lastMessage = { text: '', error: false };
 let voiceController = null;
@@ -30,12 +31,12 @@ const uiLabels = {
     'answer-heading': 'ANSWER', 'answer-previous': 'Previous page', 'answer-next': 'Next page', 'copy': 'Copy answer',
     'continue-question': 'Continue this question (Ctrl+D)', 'retry-save': 'Retry saving', 'discard-unsaved': 'Discard unsaved record', 'open-records': 'Open records folder',
     'programming-label': 'Programming language', 'programming-help': 'Preferred language for code in screenshot answers',
-    'language-settings-label': 'Language settings', 'language-pane-title': 'Language settings', 'interface-language-label': 'Interface language', 'response-language-label': 'Screenshot answer language', 'voice-response-language-label': 'Voice answer language',
+    'language-settings-label': 'Language settings', 'language-pane-title': 'Language settings', 'interface-language-label': 'Interface language', 'response-language-label': 'Screenshot answer language', 'voice-response-language-label': 'Voice answer language', 'voice-transcription-language-label': 'Voice transcription language',
     'capture-mode-label': 'Screenshot mode', 'capture-mode-help': 'Choose an area or the whole display', 'mode-area': 'Area capture', 'mode-full': 'Full screen',
     'display-label': 'Display', 'display-help': 'Select the screen containing the question', 'click-through-label': 'Click-through', 'click-through-help': 'Use Ctrl+Shift+X to restore mouse interaction', 'protection-label': 'Screen-sharing protection', 'protection-help': 'Capture exclusion is enabled. Test with your sharing app before relying on it.',
     'shortcuts-label': 'Keyboard shortcuts', 'shortcuts-one': 'Ctrl+H capture · Ctrl+Enter solve · Ctrl+D continue', 'shortcuts-two': 'Ctrl+B hide/show · Ctrl+L delete last · Ctrl+R reset · Ctrl+Q quit',
     'shortcuts-three': "Ctrl+, / . page · Ctrl+; / ' scroll · Ctrl+arrows move", 'shortcuts-four': 'Ctrl+[ / ] opacity · Ctrl+- / 0 / = zoom', 'shortcuts-five': 'Ctrl+M voice · Ctrl+G answer · Ctrl+J code · Ctrl+Shift+C copy answer',
-    'config-disclosure': 'The API key is read from config.local.json. Keep this file private.', 'response-zh': 'Chinese', 'response-en': 'English', 'voice-response-zh': 'Chinese', 'voice-response-en': 'English'
+    'config-disclosure': 'The API key is read from config.local.json. Keep this file private.', 'response-zh': 'Chinese', 'response-en': 'English', 'voice-response-zh': 'Chinese', 'voice-response-en': 'English', 'voice-transcription-auto': 'Automatic', 'voice-transcription-zh': 'Chinese', 'voice-transcription-en': 'English'
   },
   zh: {
     'capture-label': '截图', 'show-screenshots': '截图列表', 'answer-button-label': '答案', 'show-voice': '语音',
@@ -44,12 +45,12 @@ const uiLabels = {
     'answer-heading': '答案', 'answer-previous': '上一页', 'answer-next': '下一页', 'copy': '复制答案',
     'continue-question': '继续当前问题 (Ctrl+D)', 'retry-save': '重试保存', 'discard-unsaved': '放弃未保存的记录', 'open-records': '打开记录文件夹',
     'programming-label': '编程语言', 'programming-help': '截图答案中代码使用的首选语言',
-    'language-settings-label': '语言设置', 'language-pane-title': '语言设置', 'interface-language-label': '界面语言', 'response-language-label': '截图回答语言', 'voice-response-language-label': '语音回答语言',
+    'language-settings-label': '语言设置', 'language-pane-title': '语言设置', 'interface-language-label': '界面语言', 'response-language-label': '截图回答语言', 'voice-response-language-label': '语音回答语言', 'voice-transcription-language-label': '语音识别语言',
     'capture-mode-label': '截图模式', 'capture-mode-help': '选择区域截图或全屏截图', 'mode-area': '区域截图', 'mode-full': '全屏截图',
     'display-label': '显示器', 'display-help': '选择显示题目的屏幕', 'click-through-label': '鼠标穿透', 'click-through-help': '按 Ctrl+Shift+X 恢复鼠标操作', 'protection-label': '屏幕共享保护', 'protection-help': '已请求排除窗口。请先在共享应用中测试。',
     'shortcuts-label': '键盘快捷键', 'shortcuts-one': 'Ctrl+H 截图 · Ctrl+Enter 解答 · Ctrl+D 继续', 'shortcuts-two': 'Ctrl+B 显示/隐藏 · Ctrl+L 删除 · Ctrl+R 重置 · Ctrl+Q 退出',
     'shortcuts-three': "Ctrl+, / . 翻页 · Ctrl+; / ' 滚动 · Ctrl+方向键 移动", 'shortcuts-four': 'Ctrl+[ / ] 透明度 · Ctrl+- / 0 / = 缩放', 'shortcuts-five': 'Ctrl+M 语音 · Ctrl+G 回答 · Ctrl+J 代码 · Ctrl+Shift+C 复制答案',
-    'config-disclosure': 'API 密钥从 config.local.json 读取，请妥善保管。', 'response-zh': '中文', 'response-en': '英语', 'voice-response-zh': '中文', 'voice-response-en': '英语'
+    'config-disclosure': 'API 密钥从 config.local.json 读取，请妥善保管。', 'response-zh': '中文', 'response-en': '英语', 'voice-response-zh': '中文', 'voice-response-en': '英语', 'voice-transcription-auto': '自动检测', 'voice-transcription-zh': '中文', 'voice-transcription-en': '英语'
   }
 };
 const chineseMessages = {
@@ -88,6 +89,8 @@ function message(text, error = false) {
 }
 function errorMessage(error) { return String(error?.message || error).replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, ''); }
 try {
+  const savedTranscriptionLanguage = window.localStorage.getItem('voiceTranscriptionLanguage');
+  if (['auto', 'en', 'zh'].includes(savedTranscriptionLanguage)) voiceTranscriptionLanguage = savedTranscriptionLanguage;
   if (window.localStorage.getItem('interfaceLanguage') === 'zh') interfaceLanguage = 'zh';
   if (window.localStorage.getItem('responseLanguage') === 'zh') responseLanguage = 'zh';
   const savedVoiceLanguage = window.localStorage.getItem('voiceResponseLanguage');
@@ -95,6 +98,7 @@ try {
   if (savedVoiceLanguage === null) window.localStorage.setItem('voiceResponseLanguage', voiceResponseLanguage);
 } catch { /* Use English when local settings are unavailable. */ }
 function updateLanguageControls() {
+  for (const lang of ['auto', 'en', 'zh']) $(`voice-transcription-${lang}`).setAttribute('aria-pressed', String(voiceTranscriptionLanguage === lang));
   for (const lang of ['en', 'zh']) {
     $(`interface-${lang}`).setAttribute('aria-pressed', String(interfaceLanguage === lang));
     $(`response-${lang}`).setAttribute('aria-pressed', String(responseLanguage === lang));
@@ -163,6 +167,12 @@ function setLanguage(kind, lang) {
 for (const kind of ['interface', 'response', 'voice-response']) {
   for (const lang of ['en', 'zh']) $(`${kind}-${lang}`).addEventListener('click', () => setLanguage(kind, lang));
 }
+for (const lang of ['auto', 'en', 'zh']) $(`voice-transcription-${lang}`).addEventListener('click', () => {
+  voiceTranscriptionLanguage = lang;
+  try { window.localStorage.setItem('voiceTranscriptionLanguage', lang); }
+  catch { message(interfaceLanguage === 'zh' ? '\u65e0\u6cd5\u4fdd\u5b58\u8bed\u8a00\u8bbe\u7f6e\u3002' : 'Could not save language settings.', true); }
+  updateLanguageControls();
+});
 $('open-language-settings').addEventListener('click', () => { $('settings-main').hidden = true; $('language-settings').hidden = false; $('open-language-settings').setAttribute('aria-expanded', 'true'); });
 $('close-language-settings').addEventListener('click', () => { $('settings-main').hidden = false; $('language-settings').hidden = true; $('open-language-settings').setAttribute('aria-expanded', 'false'); });
 try {
@@ -346,7 +356,7 @@ async function copyAnswer() {
   catch { message('Could not copy; select and copy the text instead.', true); }
 }
 $('copy').addEventListener('click', copyAnswer);
-voiceController = window.createVoiceController?.({ pocket: window.pocket, showPanel: () => showPanel('workspace', 'voice'), language: () => interfaceLanguage, responseLanguage: () => voiceResponseLanguage, programmingLanguage: () => $('programming-language').value });
+voiceController = window.createVoiceController?.({ pocket: window.pocket, showPanel: () => showPanel('workspace', 'voice'), language: () => interfaceLanguage, responseLanguage: () => voiceResponseLanguage, transcriptionLanguage: () => voiceTranscriptionLanguage, programmingLanguage: () => $('programming-language').value });
 applyInterfaceLanguage();
 window.pocket.onClickThroughChange(enabled => {
   clickThroughRevision++;

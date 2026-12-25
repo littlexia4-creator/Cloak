@@ -3,7 +3,9 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { saveRecord } = require('./records');
 const { MAX_COMBINED_IMAGE_LENGTH, MAX_PROMPT_LENGTH, isImageList, isSolutionTurn, totalImageLength } = require('./build/solution-data');
-const { voiceConversation, pcmWav } = require('./build/voice-data');
+const { voiceConversation } = require('./build/voice-data');
+const { createVoiceEngine } = require('./sensevoice');
+const voiceEngine = createVoiceEngine(path.join(__dirname, '.local-sensevoice'));
 const languages = { python3: 'Python 3', javascript: 'JavaScript', java: 'Java', typescript: 'TypeScript', cpp: 'C++', c: 'C', csharp: 'C#', golang: 'Go', rust: 'Rust', php: 'PHP', swift: 'Swift', kotlin: 'Kotlin', dart: 'Dart', bash: 'Bash', ruby: 'Ruby', sql: 'SQL', r: 'R', matlab: 'MATLAB', solidity: 'Solidity', cuda: 'CUDA', verilog: 'Verilog', systemverilog: 'SystemVerilog' };
 let window;
 const shortcuts = {};
@@ -137,7 +139,7 @@ app.whenReady().then(() => {
     catch (error) { console.error('Could not enable click-through on startup:', error.message); }
   }
 });
-app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('will-quit', () => { voiceEngine.shutdown(); globalShortcut.unregisterAll(); });
 app.on('window-all-closed', () => app.quit());
 ipcMain.handle('copy-answer-code', (event, code) => {
   if (!window || event.sender !== window.webContents || typeof code !== 'string' || !code) throw new Error('Cannot copy answer code.');
@@ -154,20 +156,13 @@ ipcMain.handle('voice-arm-system-audio', event => {
 ipcMain.handle('voice-disarm-system-audio', event => {
   if (window && event.sender === window.webContents) systemAudioRequestExpires = 0;
 });
-ipcMain.handle('voice-transcribe', async (event, { samples, sampleRate } = {}) => {
+ipcMain.handle('voice-local-status', (event, language) => {
+  if (!window || event.sender !== window.webContents) throw new Error('Cannot start audio from this window.');
+  return voiceEngine.prepare(language);
+});
+ipcMain.handle('voice-transcribe', async (event, payload = {}) => {
   if (!window || event.sender !== window.webContents) throw new Error('Cannot transcribe audio from this window.');
-  const apiKey = configKey();
-  if (!apiKey) throw new Error('Set deepseekApiKey in config.local.json first.');
-  const wav = pcmWav(samples, sampleRate);
-  const form = new FormData();
-  form.append('file', new Blob([wav], { type: 'audio/wav' }), 'voice.wav');
-  const response = await fetch('https://api.deepseek.com/v1/tools/asr', {
-    method: 'POST', headers: { Authorization: `Bearer ${apiKey}` }, body: form, signal: AbortSignal.timeout(60000)
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`Voice transcription failed (${response.status}): ${data.error?.message || 'Check your key, balance, and network connection.'}`);
-  if (typeof data.text !== 'string') throw new Error('Voice transcription returned an invalid response.');
-  return data.text.trim();
+  return voiceEngine.stream(payload);
 });
 ipcMain.handle('voice-answer', async (event, { messages, programmingLanguage = 'javascript', responseLanguage = 'en', mode = 'interview' } = {}) => {
   if (!window || event.sender !== window.webContents) throw new Error('Cannot request a voice answer from this window.');

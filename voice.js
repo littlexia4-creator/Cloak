@@ -1,9 +1,9 @@
 /* Voice recording is started only through a user action or shortcut. */
-window.createVoiceController = ({ pocket, showPanel, language, responseLanguage, programmingLanguage }) => {
+window.createVoiceController = ({ pocket, showPanel, language, responseLanguage, transcriptionLanguage = () => 'auto', programmingLanguage }) => {
   const get = id => document.getElementById(id);
   const strings = {
-    en: { title: 'VOICE', transcript: 'Conversation', answerLabel: 'Answer', start: 'Start voice (Ctrl+M)', stop: 'Stop voice (Ctrl+M)', mic: 'Microphone', system: 'System audio', on: 'on', off: 'off', auto: 'Auto answer', general: 'Answer (Ctrl+G)', code: 'Code (Ctrl+J)', clear: 'Clear conversation', starting: 'Starting audio…', listening: 'Listening. Transcripts appear after each audio segment.', stopping: 'Finishing transcription…', stopped: 'Voice stopped.', missingKey: 'Configure the DeepSeek key before starting voice.', empty: 'No transcript yet.', answering: 'Generating answer…', ready: 'Answer ready.', noAudio: 'Could not start microphone or system audio.', unavailable: 'Stop and restart voice to enable this source.', backlog: 'Transcription is too slow. Voice was stopped to prevent losing audio.', candidate: 'Candidate', interviewer: 'Interviewer' },
-    zh: { title: '语音', transcript: '对话', answerLabel: '答案', start: '开始语音 (Ctrl+M)', stop: '停止语音 (Ctrl+M)', mic: '麦克风', system: '系统声音', on: '开', off: '关', auto: '自动回答', general: '回答 (Ctrl+G)', code: '代码 (Ctrl+J)', clear: '清空对话', starting: '正在启动音频…', listening: '正在收听，音频分段识别后将显示文字。', stopping: '正在完成语音识别…', stopped: '语音已停止。', missingKey: '请先配置 DeepSeek 密钥。', empty: '暂无识别文字。', answering: '正在生成答案…', ready: '答案已生成。', noAudio: '无法启动麦克风或系统声音。', unavailable: '请停止并重新启动语音以启用此音源。', backlog: '语音识别速度过慢，已停止收听以避免丢失音频。', candidate: '面试者', interviewer: '面试官' }
+    en: { title: 'VOICE', transcript: 'Conversation', answerLabel: 'Answer', start: 'Start voice (Ctrl+M)', stop: 'Stop voice (Ctrl+M)', mic: 'Microphone', system: 'System audio', on: 'on', off: 'off', auto: 'Auto answer', general: 'Answer (Ctrl+G)', code: 'Code (Ctrl+J)', clear: 'Clear conversation', starting: 'Starting audio…', listening: 'Listening. Transcripts appear after each audio segment.', stopping: 'Finishing transcription…', stopped: 'Voice stopped.', missingModel: 'Run npm run setup-sensevoice to install local speech recognition.', empty: 'No transcript yet.', answering: 'Generating answer…', ready: 'Answer ready.', noAudio: 'Could not start microphone or system audio.', unavailable: 'Stop and restart voice to enable this source.', backlog: 'Transcription is too slow. Voice was stopped to prevent losing audio.', candidate: 'Candidate', interviewer: 'Interviewer' },
+    zh: { title: '语音', transcript: '对话', answerLabel: '答案', start: '开始语音 (Ctrl+M)', stop: '停止语音 (Ctrl+M)', mic: '麦克风', system: '系统声音', on: '开', off: '关', auto: '自动回答', general: '回答 (Ctrl+G)', code: '代码 (Ctrl+J)', clear: '清空对话', starting: '正在启动音频…', listening: '正在收听，音频分段识别后将显示文字。', stopping: '正在完成语音识别…', stopped: '语音已停止。', missingModel: '本地语音识别未安装，请先运行 npm run setup-sensevoice。', empty: '暂无识别文字。', answering: '正在生成答案…', ready: '答案已生成。', noAudio: '无法启动麦克风或系统声音。', unavailable: '请停止并重新启动语音以启用此音源。', backlog: '语音识别速度过慢，已停止收听以避免丢失音频。', candidate: '面试者', interviewer: '面试官' }
   };
   const t = key => strings[language() === 'zh' ? 'zh' : 'en'][key];
   const enabled = { microphone: true, system: true };
@@ -46,44 +46,52 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
     get('voice-transcript').scrollTop = get('voice-transcript').scrollHeight;
     labels();
   }
-  function flush(capture) {
-    if (!capture.length) return;
-    const samples = new Float32Array(capture.length);
-    let offset = 0;
-    for (const part of capture.parts) { samples.set(part, offset); offset += part.length; }
-    capture.parts = []; capture.length = 0;
-    let energy = 0;
-    for (const sample of samples) energy += sample * sample;
-    if (Math.sqrt(energy / samples.length) < 0.001) return;
-    if (capture.pending >= 5 && !stopping) { lastFailure = t('backlog'); status(lastFailure); void stop(false); return; }
-    capture.pending++;
-    const timestamp = Date.now() - Math.round(samples.length / capture.sampleRate * 1000);
+  function append(capture, segments, timestamp, revision) {
+    if (!segments.length || revision !== conversationRevision) return;
+    for (const { text, offsetMs } of segments) {
+      messages.push({ source: capture.kind, text, timestamp: timestamp + offsetMs });
+    }
+    messages.sort((a, b) => a.timestamp - b.timestamp);
+    messages = messages.slice(-20);
+    renderTranscript();
+    if (capture.kind === 'system' && get('voice-auto').checked && !answering) void answer('interview', false);
+  }
+  function sendFrame(capture, action, samples = new Float32Array(0)) {
+    const { kind: source, sampleRate } = capture;
+    if (action === 'audio' && capture.queuedSamples + samples.length > sampleRate * 10) {
+      lastFailure = t('backlog'); status(lastFailure); void stop(false); return;
+    }
+    capture.queuedSamples += samples.length;
+    // Audio callbacks can arrive in bursts. Use sample time to preserve utterance order.
+    const duration = samples.length * 1000 / sampleRate;
+    const timestamp = capture.nextFrameTime ?? (Date.now() - duration);
+    capture.nextFrameTime = action === 'audio' ? timestamp + duration : undefined;
     const revision = conversationRevision;
+    const language = transcriptionLanguage();
     capture.chain = capture.chain.then(async () => {
-      const text = await pocket.transcribeVoice({ samples, sampleRate: capture.sampleRate });
-      if (text && revision === conversationRevision) {
-        messages.push({ source: capture.kind, text, timestamp });
-        messages.sort((a, b) => a.timestamp - b.timestamp);
-        messages = messages.slice(-20);
-        renderTranscript();
-        if (capture.kind === 'system' && get('voice-auto').checked && !answering) void answer('interview', false);
-      }
-    }).catch(error => { transcriptionFailureRevision++; lastFailure = String(error?.message || error).replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, ''); status(lastFailure); })
-      .finally(() => { capture.pending--; });
+      if (capture.failed) return;
+      const segments = await pocket.transcribeVoice({ source, action, samples, sampleRate, language });
+      append(capture, segments, timestamp, revision);
+    }).catch(error => {
+      capture.failed = true;
+      transcriptionFailureRevision++;
+      lastFailure = String(error?.message || error);
+      status(lastFailure);
+      if (recording) void stop(false);
+    }).finally(() => { capture.queuedSamples -= samples.length; });
   }
   function makeCapture(kind, stream) {
     const audioTrack = stream.getAudioTracks()[0];
     if (!audioTrack) { stream.getTracks().forEach(track => track.stop()); throw new Error('No audio track was available.'); }
-    const context = new AudioContext();
+    const context = new AudioContext({ sampleRate: 16000 });
     const source = context.createMediaStreamSource(stream);
-    const processor = context.createScriptProcessor(4096, 1, 1);
+    const processor = context.createScriptProcessor(1024, 1, 1);
     const silent = context.createGain(); silent.gain.value = 0;
-    const capture = { kind, stream, context, source, processor, silent, sampleRate: context.sampleRate, parts: [], length: 0, pending: 0, chain: Promise.resolve() };
+    const capture = { kind, stream, context, source, processor, silent, sampleRate: context.sampleRate, queuedSamples: 0, chain: Promise.resolve() };
     processor.onaudioprocess = event => {
       if (!recording || !enabled[kind]) return;
       const part = new Float32Array(event.inputBuffer.getChannelData(0));
-      capture.parts.push(part); capture.length += part.length;
-      if (capture.length >= capture.sampleRate * 4) flush(capture);
+      sendFrame(capture, 'audio', part);
     };
     audioTrack.enabled = enabled[kind];
     source.connect(processor); processor.connect(silent); silent.connect(context.destination);
@@ -102,7 +110,8 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
     if (!enabled.microphone && !enabled.system) { status(t('noAudio')); return; }
     starting = true; lastFailure = ''; const currentRun = ++run; startingRun = currentRun; labels(); status(t('starting'));
     try {
-      if (!(await pocket.configStatus())) { if (currentRun === run) status(t('missingKey')); starting = false; labels(); return; }
+      const engine = await pocket.localVoiceReady(transcriptionLanguage());
+      if (!engine) { if (currentRun === run) status(t('missingModel')); starting = false; labels(); return; }
     } catch (error) { if (currentRun === run) status(String(error?.message || error)); starting = false; labels(); return; }
     if (currentRun !== run) { starting = false; labels(); return; }
     const errors = [];
@@ -126,7 +135,7 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
       starting = false; labels(); return;
     }
     captures = started; recording = captures.length > 0; starting = false;
-    status(errors.length ? errors.join(' · ') : (recording ? t('listening') : t('noAudio')));
+    status(errors.length ? errors.join(' · ') : (recording ? 'SenseVoice + Silero VAD' + ' | ' + t('listening') : t('noAudio')));
     labels();
   }
   async function stop(flushPending = true) {
@@ -136,7 +145,7 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
     const closing = captures; captures = [];
     for (const capture of closing) {
       capture.processor.onaudioprocess = null;
-      if (flushPending) flush(capture); else { capture.parts = []; capture.length = 0; }
+      if (flushPending) sendFrame(capture, 'flush');
       capture.processor.disconnect(); capture.source.disconnect(); capture.silent.disconnect();
       capture.stream.getTracks().forEach(track => track.stop());
       await capture.context.close().catch(() => {});
@@ -152,7 +161,7 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
     const failureRevision = transcriptionFailureRevision;
     try {
       if (recording && openPanel) {
-        for (const capture of captures) flush(capture);
+        for (const capture of captures) sendFrame(capture, 'flush');
         await Promise.all(captures.map(capture => capture.chain));
       }
       if (revision !== answerRevision) return;
@@ -166,7 +175,7 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
   function toggleSource(kind) {
     if (recording && !enabled[kind] && !captures.some(capture => capture.kind === kind)) { status(t('unavailable')); return; }
     const capture = captures.find(item => item.kind === kind);
-    if (capture && enabled[kind]) flush(capture);
+    if (capture && enabled[kind]) sendFrame(capture, 'flush');
     enabled[kind] = !enabled[kind];
     if (capture) {
       for (const track of capture.stream.getAudioTracks()) track.enabled = enabled[kind];
@@ -178,7 +187,13 @@ window.createVoiceController = ({ pocket, showPanel, language, responseLanguage,
   get('voice-system').addEventListener('click', () => toggleSource('system'));
   get('voice-general').addEventListener('click', () => void answer('interview'));
   get('voice-code').addEventListener('click', () => void answer('code'));
-  get('voice-clear').addEventListener('click', () => { conversationRevision++; answerRevision++; messages = []; get('voice-answer').textContent = ''; renderTranscript(); });
+  get('voice-clear').addEventListener('click', () => {
+    conversationRevision++; answerRevision++; messages = [];
+    for (const capture of captures) {
+      sendFrame(capture, 'reset');
+    }
+    get('voice-answer').textContent = ''; renderTranscript();
+  });
   labels();
   return { toggle, answer, languageChanged: () => { labels(); renderTranscript(); } };
 };

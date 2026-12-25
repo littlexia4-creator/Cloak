@@ -51,7 +51,7 @@ function rendererHarness({ hideShortcutsAvailable = true, clickThroughAvailable 
   let voiceOptions;
   const createVoiceController = options => { voiceOptions = options; return { languageChanged() {} }; };
   vm.runInNewContext(source, { window: { pocket, localStorage, createVoiceController }, document, console }, { filename: 'renderer.js' });
-  return { get, document, requests, saves, captureLanguages, expandedCalls, clipboardWrites, voiceLanguage: () => voiceOptions.responseLanguage(), captureCalls: () => captureCalls, minimizeCalls: () => minimizeCalls, shortcut: action => shortcut(action), clickThroughChange: enabled => { clickThroughEnabled = enabled; clickThroughChanged(enabled); } };
+  return { get, document, requests, saves, captureLanguages, expandedCalls, clipboardWrites, voiceLanguage: () => voiceOptions.responseLanguage(), transcriptionLanguage: () => voiceOptions.transcriptionLanguage(), captureCalls: () => captureCalls, minimizeCalls: () => minimizeCalls, shortcut: action => shortcut(action), clickThroughChange: enabled => { clickThroughEnabled = enabled; clickThroughChanged(enabled); } };
 }
 
 test('click-through controls show the current mode and follow shortcut changes', async () => {
@@ -175,6 +175,24 @@ test('interface, screenshot and voice answer languages are independent and saved
   assert.equal(restored.get('response-zh')['aria-pressed'], 'true');
   assert.equal(storage.get('voiceResponseLanguage'), 'zh');
   assert.equal(restored.get('programming-language').value, 'python3');
+});
+
+test('voice transcription language is selectable independently and persists', async () => {
+  const storage = new Map();
+  const h = rendererHarness({ storage });
+  await Promise.resolve();
+  assert.equal(h.transcriptionLanguage(), 'auto');
+  assert.equal(h.get('voice-transcription-auto')['aria-pressed'], 'true');
+  h.get('voice-transcription-zh').click();
+  assert.equal(h.transcriptionLanguage(), 'zh');
+  assert.equal(h.voiceLanguage(), 'en');
+  assert.equal(storage.get('voiceTranscriptionLanguage'), 'zh');
+  const restored = rendererHarness({ storage });
+  assert.equal(restored.get('voice-transcription-zh')['aria-pressed'], 'true');
+  assert.equal(restored.transcriptionLanguage(), 'zh');
+  restored.get('voice-transcription-en').click();
+  assert.equal(restored.transcriptionLanguage(), 'en');
+  assert.equal(restored.get('voice-response-en')['aria-pressed'], 'true');
 });
 
 test('existing response language is retained separately when the settings are split', async () => {

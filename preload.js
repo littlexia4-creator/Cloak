@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('pocket', {
   configStatus: () => ipcRenderer.invoke('config-status'),
   armSystemAudio: () => ipcRenderer.invoke('voice-arm-system-audio'),
   disarmSystemAudio: () => ipcRenderer.invoke('voice-disarm-system-audio'),
+  localVoiceReady: language => ipcRenderer.invoke('voice-local-status', language),
   transcribeVoice: payload => ipcRenderer.invoke('voice-transcribe', payload),
   answerVoice: payload => ipcRenderer.invoke('voice-answer', payload),
   setExpanded: value => ipcRenderer.invoke('set-expanded', value),

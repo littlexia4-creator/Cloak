@@ -73,6 +73,17 @@ async function createHarness({ sources, unavailableShortcuts = [], failClickThro
     return { ok: true, json: async () => ({ choices: [{ message: { content: 'test answer' } }] }) };
   };
   const fakeFs = { ...fs, readFileSync: (file, ...args) => String(file).endsWith('config.local.json') ? '{"deepseekApiKey":"test-only"}' : fs.readFileSync(file, ...args) };
+  const voiceEngine = {
+    prepare: async () => 'sensevoice', shutdown() {},
+    stream: async ({ samples, sampleRate, language, action, source }) => {
+      assert.ok(samples instanceof Float32Array);
+      assert.equal(sampleRate, 16000);
+      assert.equal(language, 'zh');
+      assert.equal(action, 'audio');
+      assert.equal(source, 'microphone');
+      return [{ text: 'hello', offsetMs: 0 }];
+    }
+  };
   const electron = {
     app, BrowserWindow: FakeWindow, ipcMain, clipboard: { writeText: text => clipboardWrites.push(text) },
     screen: { getPrimaryDisplay: () => displays[0], getAllDisplays: () => displays, getDisplayMatching: () => ({ workArea: displays[0].workArea || displays[0].bounds }) },
@@ -81,7 +92,7 @@ async function createHarness({ sources, unavailableShortcuts = [], failClickThro
   };
   const root = path.resolve(__dirname, '..');
   vm.runInNewContext(fs.readFileSync(path.join(root, 'main.js'), 'utf8'), {
-    require: name => name === 'electron' ? electron : (name === 'fs' ? fakeFs : (name === './records' ? require('../records') : (name === './build/solution-data' || name === './build/voice-data' ? require(`../${name.slice(2)}`) : require(name)))),
+    require: name => name === './sensevoice' ? { createVoiceEngine: () => voiceEngine } : name === 'electron' ? electron : (name === 'fs' ? fakeFs : (name === './records' ? require('../records') : (name === './build/solution-data' || name === './build/voice-data' ? require(`../${name.slice(2)}`) : require(name)))),
     __dirname: root, setTimeout: (callback, delay) => { timerDelays.push(delay); return setTimeout(callback, 0); },
     AbortController, AbortSignal, FormData, Blob, Date: { now }, fetch: fakeFetch, console
   }, { filename: 'main.js' });
@@ -122,18 +133,17 @@ test('system audio is granted once only to the armed application frame', async (
   assert.equal(result, null);
 });
 
-test('voice transcription sends WAV audio and voice answers use the recent conversation', async () => {
+test('voice transcription uses the local engine and voice answers use the recent conversation', async () => {
   const h = await createHarness({ fetchImpl: async url => ({ ok: true, json: async () => url.includes('/tools/asr') ? { text: 'hello' } : { choices: [{ message: { content: 'voice answer' } }] } }) });
   const event = { sender: h.windows[0].webContents };
-  assert.equal(await h.handlers.get('voice-transcribe')(event, { samples: new Float32Array(8000).fill(0.2), sampleRate: 8000 }), 'hello');
-  const audio = h.requests[0].body.get('file');
-  assert.equal(audio.type, 'audio/wav');
-  assert.equal(Buffer.from(await audio.arrayBuffer()).toString('ascii', 0, 4), 'RIFF');
+  assert.deepEqual(await h.handlers.get('voice-transcribe')(event, { source: 'microphone', action: 'audio', samples: new Float32Array(1024), sampleRate: 16000, language: 'zh' }), [{ text: 'hello', offsetMs: 0 }]);
+  assert.equal(await h.handlers.get('voice-local-status')(event, 'zh'), 'sensevoice');
+  assert.equal(h.requests.length, 0);
   const messages = [{ source: 'system', text: 'How does a queue work?', timestamp: 1 }];
   assert.equal(await h.handlers.get('voice-answer')(event, { messages, programmingLanguage: 'python3', responseLanguage: 'zh', mode: 'code' }), 'voice answer');
-  assert.match(h.requests[1].body.messages[0].content, /Python 3/);
-  assert.match(h.requests[1].body.messages[0].content, /Simplified Chinese/);
-  assert.match(h.requests[1].body.messages[1].content, /Interviewer: How does a queue work/);
+  assert.match(h.requests[0].body.messages[0].content, /Python 3/);
+  assert.match(h.requests[0].body.messages[0].content, /Simplified Chinese/);
+  assert.match(h.requests[0].body.messages[1].content, /Interviewer: How does a queue work/);
   await assert.rejects(h.handlers.get('voice-transcribe')({ sender: {} }, { samples: new Float32Array(10), sampleRate: 8000 }), /cannot transcribe/i);
 });
 

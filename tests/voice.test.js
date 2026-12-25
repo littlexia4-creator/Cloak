@@ -1,21 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const { pcmWav, voiceConversation } = require('../build/voice-data');
-
-test('voice audio produces valid mono 16 kHz PCM WAV and rejects oversized input', () => {
-  const wav = pcmWav(new Float32Array(48000).fill(0.5), 48000);
-  const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
-  assert.equal(Buffer.from(wav.subarray(0, 4)).toString(), 'RIFF');
-  assert.equal(view.getUint32(24, true), 16000);
-  assert.equal(view.getUint16(22, true), 1);
-  assert.equal(view.getUint16(34, true), 16);
-  assert.equal(view.getUint32(40, true), 32000);
-  assert.equal(view.getInt16(44, true), 16383);
-  assert.throws(() => pcmWav(new Float32Array(80001), 8000), /invalid audio/i);
-});
+const { voiceHarness } = require('./voice-harness.cjs');
+const { voiceConversation } = require('../build/voice-data');
 
 test('voice answers use the five most recent valid source-labeled messages', () => {
   const messages = Array.from({ length: 7 }, (_, index) => ({ source: index % 2 ? 'microphone' : 'system', text: `message ${index}`, timestamp: index }));
@@ -26,53 +12,22 @@ test('voice answers use the five most recent valid source-labeled messages', () 
   assert.throws(() => voiceConversation([{ source: 'other', text: 'hello', timestamp: 1 }]), /invalid message/i);
 });
 
-function voiceHarness({ configStatus = async () => true, getMicrophone, getSystem } = {}) {
-  const elements = new Map();
-  const get = id => {
-    if (!elements.has(id)) elements.set(id, { textContent: '', disabled: false, checked: false, scrollTop: 0, scrollHeight: 0, events: {}, addEventListener(name, callback) { this.events[name] = callback; }, setAttribute(name, value) { this[name] = value; }, click() { return this.events.click?.(); } });
-    return elements.get(id);
-  };
-  const streams = [];
-  const contexts = [];
-  const track = () => ({ enabled: true, stopped: false, stop() { this.stopped = true; }, addEventListener() {} });
-  const stream = kind => { const audio = track(); const item = { kind, audio, getAudioTracks: () => [audio], getTracks: () => [audio] }; streams.push(item); return item; };
-  class FakeAudioContext {
-    constructor() { this.sampleRate = 8000; this.destination = {}; contexts.push(this); }
-    createMediaStreamSource(input) { this.input = input; return { connect() {}, disconnect() {} }; }
-    createScriptProcessor() { this.processor = { connect() {}, disconnect() {}, onaudioprocess: null }; return this.processor; }
-    createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; }
-    async close() { this.closed = true; }
-  }
-  const requests = [];
-  const answers = [];
-  const pocket = {
-    configStatus, armSystemAudio: async () => {}, disarmSystemAudio: async () => {},
-    transcribeVoice: async input => { requests.push(input); return `speech ${requests.length}`; },
-    answerVoice: async input => { answers.push(input); return 'suggestion'; }
-  };
-  const window = {};
-  const navigator = { mediaDevices: { getUserMedia: getMicrophone || (async () => stream('microphone')), getDisplayMedia: getSystem || (async () => stream('system')) } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'voice.js'), 'utf8'), { window, document: { getElementById: get }, navigator, AudioContext: FakeAudioContext, Float32Array, Date, Promise, Math, String, Error });
-  const controller = window.createVoiceController({ pocket, showPanel: () => {}, language: () => 'en', responseLanguage: () => 'en', programmingLanguage: () => 'javascript' });
-  return { get, controller, streams, contexts, requests, answers };
-}
-
 test('voice captures both sources, mutes a source, answers and stops all tracks', async () => {
   const h = voiceHarness();
   await h.controller.toggle();
   assert.equal(h.streams.length, 2);
-  const samples = new Float32Array(32000).fill(0.1);
+  const samples = new Float32Array(1024).fill(0.1);
   h.contexts[0].processor.onaudioprocess({ inputBuffer: { getChannelData: () => samples } });
   h.contexts[1].processor.onaudioprocess({ inputBuffer: { getChannelData: () => samples } });
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(h.requests.length, 2);
+  assert.equal(h.requests.filter(x => x.action === 'audio').length, 2);
   assert.match(h.get('voice-transcript').textContent, /Candidate: speech/);
   assert.match(h.get('voice-transcript').textContent, /Interviewer: speech/);
   h.get('voice-mic').click();
   assert.equal(h.streams[0].audio.enabled, false);
   h.contexts[0].processor.onaudioprocess({ inputBuffer: { getChannelData: () => samples } });
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(h.requests.length, 2);
+  assert.equal(h.requests.filter(x => x.action === 'audio').length, 2);
   await h.controller.answer('interview');
   assert.equal(h.answers[0].messages.length, 2);
   assert.equal(h.get('voice-answer').textContent, 'suggestion');
@@ -81,15 +36,120 @@ test('voice captures both sources, mutes a source, answers and stops all tracks'
   assert.ok(h.contexts.every(item => item.closed));
 });
 
-test('stopping during startup prevents a delayed configuration check from opening audio', async () => {
+test('voice sends the selected language with each captured segment', async () => {
+  let selectedLanguage = 'zh';
+  const h = voiceHarness({ transcriptionLanguage: () => selectedLanguage });
+  await h.controller.toggle();
+  const samples = new Float32Array(1024).fill(0.1);
+  h.contexts[0].processor.onaudioprocess({ inputBuffer: { getChannelData: () => samples } });
+  selectedLanguage = 'en';
+  h.contexts[1].processor.onaudioprocess({ inputBuffer: { getChannelData: () => samples } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.requests[0].language, 'zh');
+  assert.equal(h.requests[1].language, 'en');
+  await h.controller.toggle();
+});
+
+test('stopping voice transcribes the remaining candidate speech before releasing tracks', async () => {
+  let finish;
+  const h = voiceHarness({ transcribe: input => input.action === 'flush' ? [] : new Promise(resolve => { finish = resolve; }) });
+  h.get('voice-system').click();
+  await h.controller.toggle();
+  h.contexts[0].processor.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(8000).fill(0.1) } });
+  const stopped = h.controller.toggle();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].samples.length, 8000);
+  assert.equal(h.streams[0].audio.stopped, true);
+  finish([{ text: 'Final words', offsetMs: 0 }]);
+  await stopped;
+  assert.equal(h.get('voice-transcript').textContent, 'Candidate: Final words');
+  assert.equal(h.get('voice-status').textContent, 'Voice stopped.');
+});
+
+test('clearing conversation discards a pending candidate transcript and accepts later speech', async () => {
+  let finish;
+  const h = voiceHarness({ transcribe: (_input, count) => count === 1 ? new Promise(resolve => { finish = resolve; }) : (_input.action === 'audio' ? [{ text: 'New words', offsetMs: 0 }] : []) });
+  h.get('voice-system').click();
+  await h.controller.toggle();
+  const audio = { inputBuffer: { getChannelData: () => new Float32Array(1024).fill(0.1) } };
+  h.contexts[0].processor.onaudioprocess(audio);
+  await new Promise(resolve => setImmediate(resolve));
+  h.get('voice-clear').click();
+  finish([{ text: 'Old words', offsetMs: 0 }]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.get('voice-transcript').textContent, '');
+  h.contexts[0].processor.onaudioprocess(audio);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.get('voice-transcript').textContent, 'Candidate: New words');
+  await h.controller.toggle();
+});
+
+test('candidate transcription failures are visible and a new recording can succeed', async () => {
+  const h = voiceHarness({ transcribe: async (_input, count) => { if (count === 1) throw new Error('local engine failed'); return [{ text: 'Recovered', offsetMs: 0 }]; } });
+  h.get('voice-system').click();
+  await h.controller.toggle();
+  const audio = { inputBuffer: { getChannelData: () => new Float32Array(1024).fill(0.1) } };
+  h.contexts[0].processor.onaudioprocess(audio);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(h.get('voice-status').textContent, /local engine failed/);
+  assert.equal(h.get('voice-transcript').textContent, '');
+  assert.equal(h.streams[0].audio.stopped, true);
+  await h.controller.toggle();
+  h.contexts[1].processor.onaudioprocess(audio);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.get('voice-transcript').textContent, 'Candidate: Recovered');
+  await h.controller.toggle();
+});
+
+test('muting the microphone blocks candidate audio without stopping interviewer capture', async () => {
+  const h = voiceHarness();
+  await h.controller.toggle();
+  h.get('voice-mic').click();
+  assert.equal(h.streams[0].audio.enabled, false);
+  assert.equal(h.streams[1].audio.enabled, true);
+  const audio = { inputBuffer: { getChannelData: () => new Float32Array(1024).fill(0.1) } };
+  h.contexts[0].processor.onaudioprocess(audio);
+  h.contexts[1].processor.onaudioprocess(audio);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.requests.map(x => x.action), ['flush', 'audio']);
+  assert.equal(h.get('voice-transcript').textContent, 'Interviewer: speech 2');
+  h.get('voice-mic').click();
+  h.contexts[0].processor.onaudioprocess(audio);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.requests.filter(x => x.action === 'audio').length, 2);
+  assert.match(h.get('voice-transcript').textContent, /Candidate: speech 3/);
+  await h.controller.toggle();
+});
+
+test('empty candidate transcription does not create a conversation entry or automatic answer', async () => {
+  const h = voiceHarness({ transcribe: async () => [] });
+  h.get('voice-auto').checked = true;
+  await h.controller.toggle();
+  h.contexts[0].processor.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(1024).fill(0.1) } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.get('voice-transcript').textContent, '');
+  assert.equal(h.answers.length, 0);
+  await h.controller.toggle();
+});
+
+test('stopping during startup prevents a delayed local model check from opening audio', async () => {
   let resolveStatus;
   const statusPromise = new Promise(resolve => { resolveStatus = resolve; });
-  const h = voiceHarness({ configStatus: () => statusPromise });
+  const h = voiceHarness({ localVoiceReady: () => statusPromise });
   const pending = h.controller.toggle();
   await h.controller.toggle();
   resolveStatus(true);
   await pending;
   assert.equal(h.streams.length, 0);
+});
+
+test('voice does not capture audio when the local model is missing', async () => {
+  const h = voiceHarness({ localVoiceReady: async () => false });
+  await h.controller.toggle();
+  assert.equal(h.streams.length, 0);
+  assert.match(h.get('voice-status').textContent, /setup-sensevoice/);
 });
 
 test('voice can continue with system audio when microphone access is denied', async () => {
@@ -102,15 +162,14 @@ test('voice can continue with system audio when microphone access is denied', as
   assert.equal(h.streams[0].audio.stopped, true);
 });
 
-test('muting flushes audio recorded before the mute and skips silent segments', async () => {
+test('muting flushes the microphone without interrupting system frames', async () => {
   const h = voiceHarness();
   await h.controller.toggle();
   h.contexts[0].processor.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(8000).fill(0.1) } });
   h.get('voice-mic').click();
-  h.contexts[1].processor.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(32000) } });
+  h.contexts[1].processor.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(1024) } });
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(h.requests.length, 1);
-  assert.equal(h.requests[0].samples.length, 8000);
+  assert.deepEqual(h.requests.map(x => x.source + '/' + x.action), ['microphone/audio', 'system/audio', 'microphone/flush']);
   await h.controller.toggle();
 });
 
@@ -120,7 +179,7 @@ test('a manual voice answer first transcribes audio still in the current segment
   assert.equal(h.get('voice-general').disabled, false);
   h.contexts[1].processor.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(8000).fill(0.1) } });
   await h.controller.answer('interview');
-  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests.filter(x => x.action === 'flush').length, 2);
   assert.equal(h.answers.length, 1);
   assert.equal(h.answers[0].messages[0].source, 'system');
   assert.equal(h.answers[0].messages[0].text, 'speech 1');
